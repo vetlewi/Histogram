@@ -27,9 +27,25 @@ namespace {
 constexpr float kTitleSize = 0.03f;
 constexpr float kLabelSize = 0.03f;
 
+// ROOT's histogram constructors turn an axis without bins into one empty bin, and
+// RootWriter wrote such histograms through ROOT before. Keep doing that.
+Axis::index_t RootBins(const Axis &axis)
+{
+    return std::max<Axis::index_t>(1, axis.GetBinCount());
+}
+
+// The bin of the histogram for ROOT's bin i (counting under- and overflow), or -1
+// for the empty bin added to an axis without bins.
+long long SourceBin(const Axis &axis, Axis::index_t i)
+{
+    if ( axis.GetBinCount() > 0 )
+        return static_cast<long long>(i);
+    return ( i == 0 ) ? 0 : ( i == 1 ) ? -1 : 1;
+}
+
 noroot::Axis MakeAxis(const Axis &axis)
 {
-    return {static_cast<int>(axis.GetBinCount()), axis.GetLeft(), axis.GetRight(), axis.GetTitle()};
+    return {static_cast<int>(RootBins(axis)), axis.GetLeft(), axis.GetRight(), axis.GetTitle()};
 }
 
 void StyleAxis(noroot::Axis &axis, float title_size, float label_size)
@@ -51,7 +67,7 @@ template<typename T>
 noroot::TH1D CreateTH1(T h)
 {
     const Axis& xax = h->GetAxisX();
-    const auto channels = xax.GetBinCount();
+    const auto channels = RootBins(xax);
     noroot::TH1D r(h->GetName(), h->GetTitle(), MakeAxis(xax));
     StyleAxis(r.XAxis(), kTitleSize, kLabelSize);
 
@@ -60,8 +76,11 @@ noroot::TH1D CreateTH1(T h)
     r.YAxis().title = "Counts/" + std::string(buf);
     StyleAxis(r.YAxis(), kTitleSize, kLabelSize);
 
-    for(Axis::index_t i=0; i<channels+2; ++i)
-        r.Contents()[i] = static_cast<double>(h->GetBinContent(i));
+    for(Axis::index_t i=0; i<channels+2; ++i){
+        const auto sx = SourceBin(xax, i);
+        if ( sx >= 0 )
+            r.Contents()[i] = static_cast<double>(h->GetBinContent(sx));
+    }
     r.entries = h->GetEntries();
     return r;
 }
@@ -71,8 +90,8 @@ noroot::TH2D CreateTH2(T h)
 {
     const Axis& xax = h->GetAxisX();
     const Axis& yax = h->GetAxisY();
-    const auto xchannels = xax.GetBinCount();
-    const auto ychannels = yax.GetBinCount();
+    const auto xchannels = RootBins(xax);
+    const auto ychannels = RootBins(yax);
     noroot::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax));
     mat.option = "colz";
     mat.contour.assign(64, 0.);
@@ -83,9 +102,14 @@ noroot::TH2D CreateTH2(T h)
     mat.ZAxis().style.label_size = 0.025f;
 
     auto& contents = mat.Contents();
-    for(Axis::index_t iy=0; iy<ychannels+2; ++iy)
-        for(Axis::index_t ix=0; ix<xchannels+2; ++ix)
-            contents[ix + (xchannels+2)*iy] = static_cast<double>(h->GetBinContent(ix, iy));
+    for(Axis::index_t iy=0; iy<ychannels+2; ++iy){
+        const auto sy = SourceBin(yax, iy);
+        for(Axis::index_t ix=0; ix<xchannels+2; ++ix){
+            const auto sx = SourceBin(xax, ix);
+            if ( sx >= 0 && sy >= 0 )
+                contents[ix + (xchannels+2)*iy] = static_cast<double>(h->GetBinContent(sx, sy));
+        }
+    }
     mat.entries = h->GetEntries();
     return mat;
 }
@@ -96,9 +120,9 @@ noroot::TH3D CreateTH3(T h)
     const Axis& xax = h->GetAxisX();
     const Axis& yax = h->GetAxisY();
     const Axis& zax = h->GetAxisZ();
-    const auto xchannels = xax.GetBinCount();
-    const auto ychannels = yax.GetBinCount();
-    const auto zchannels = zax.GetBinCount();
+    const auto xchannels = RootBins(xax);
+    const auto ychannels = RootBins(yax);
+    const auto zchannels = RootBins(zax);
     noroot::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax), MakeAxis(zax));
     cube.option = "colz";
     cube.contour.assign(64, 0.);
@@ -109,10 +133,18 @@ noroot::TH3D CreateTH3(T h)
     cube.ZAxis().style.label_size = 0.025f;
 
     auto& contents = cube.Contents();
-    for(Axis::index_t iz=0; iz<zchannels+2; ++iz)
-        for(Axis::index_t iy=0; iy<ychannels+2; ++iy)
-            for(Axis::index_t ix=0; ix<xchannels+2; ++ix)
-                contents[ix + (xchannels+2)*(iy + (ychannels+2)*iz)] = static_cast<double>(h->GetBinContent(ix, iy, iz));
+    for(Axis::index_t iz=0; iz<zchannels+2; ++iz){
+        const auto sz = SourceBin(zax, iz);
+        for(Axis::index_t iy=0; iy<ychannels+2; ++iy){
+            const auto sy = SourceBin(yax, iy);
+            for(Axis::index_t ix=0; ix<xchannels+2; ++ix){
+                const auto sx = SourceBin(xax, ix);
+                if ( sx >= 0 && sy >= 0 && sz >= 0 )
+                    contents[ix + (xchannels+2)*(iy + (ychannels+2)*iz)] =
+                        static_cast<double>(h->GetBinContent(sx, sy, sz));
+            }
+        }
+    }
     cube.entries = h->GetEntries();
     return cube;
 }

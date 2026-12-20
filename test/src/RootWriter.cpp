@@ -223,3 +223,27 @@ TEST_CASE("RootWriter writes into a directory of an open file")
         bins1.push_back(static_cast<double>(h1->GetBinContent(i)));
     CHECK(Contains(data, EncodeBins(bins1)));
 }
+
+TEST_CASE("RootWriter writes an axis without bins as one empty bin, as ROOT did")
+{
+    TempFile tmp;
+    Histograms histograms;
+    // As for a detector type with no detectors in the setup.
+    auto h2 = histograms.Create2D("none", "No detectors", 3, 0, 3, "x", 0, 0, 0, "detector");
+    h2->Fill(1.5, -1, 2); // y underflow
+    h2->Fill(1.5, 5, 3);  // y overflow
+    auto h1 = histograms.Create1D("empty", "Empty", 0, 0, 0, "x");
+    h1->Fill(-1, 4);
+
+    noroot::FileOptions options;
+    options.compression = noroot::Compression::None();
+    REQUIRE_NOTHROW(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "RECREATE", 0));
+
+    const auto data = ReadFile(tmp.path);
+    // ROOT's layout: 5 x-bins by 3 y-bins (underflow, the empty bin, overflow).
+    std::vector<double> bins2(5 * 3, 0.);
+    bins2[2 + 5 * 0] = 2;
+    bins2[2 + 5 * 2] = 3;
+    CHECK(Contains(data, EncodeBins(bins2)));
+    CHECK(Contains(data, EncodeBins({4, 0, 0})));
+}
