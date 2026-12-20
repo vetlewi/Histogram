@@ -79,6 +79,12 @@ std::vector<std::uint8_t> EncodeBins(const std::vector<double> &bins)
     return out;
 }
 
+// fCompress in the header of a file below 2 GB.
+int CompressionOf(const std::vector<std::uint8_t> &data)
+{
+    return (data.at(33) << 24) | (data.at(34) << 16) | (data.at(35) << 8) | data.at(36);
+}
+
 bool Contains(const std::vector<std::uint8_t> &data, const std::vector<std::uint8_t> &needle)
 {
     return std::search(data.begin(), data.end(), needle.begin(), needle.end()) != data.end();
@@ -108,34 +114,73 @@ TEST_CASE("RootWriter writes histograms without ROOT")
     auto h3 = histograms.Create3D("cube", "Cube", 2, 0, 2, "x", 2, 0, 2, "y", 2, 0, 2, "z", "detectors");
     h3->Fill(1.5, 0.5, 1.5, 6);
 
-    RootWriter::Write(histograms, tmp.path.string().c_str(), "test");
+    // Uncompressed, and zlib (which the test can decompress)
+    for (const int compression : {0, RootWriter::kDefaultCompression}) {
+        CAPTURE(compression);
+        RootWriter::Write(histograms, tmp.path.string().c_str(), "test", "RECREATE", compression);
 
-    const auto data = ReadFile(tmp.path);
-    REQUIRE(data.size() > 100);
-    CHECK(std::string(data.begin(), data.begin() + 4) == "root");
-    for (const std::string text : {"TH1D", "TH2D", "TH3D", "energy", "matrix", "cube", "detectors", "ge", "E [keV]"})
-        CHECK_MESSAGE(Contains(data, text), text);
+        const auto data = ReadFile(tmp.path);
+        CHECK(CompressionOf(data) == compression);
+        REQUIRE(data.size() > 100);
+        CHECK(std::string(data.begin(), data.begin() + 4) == "root");
+        for (const std::string text : {"TH1D", "TH2D", "TH3D", "energy", "matrix", "cube", "detectors", "ge", "E [keV]"})
+            CHECK_MESSAGE(Contains(data, text), text);
 
-    std::vector<double> bins1;
-    for (Axis::index_t i = 0; i < 6; ++i)
-        bins1.push_back(static_cast<double>(h1->GetBinContent(i)));
-    CHECK(bins1 == std::vector<double>{3, 0, 2, 0, 0, 1});
-    CHECK(Contains(data, EncodeBins(bins1)));
+        std::vector<double> bins1;
+        for (Axis::index_t i = 0; i < 6; ++i)
+            bins1.push_back(static_cast<double>(h1->GetBinContent(i)));
+        CHECK(bins1 == std::vector<double>{3, 0, 2, 0, 0, 1});
+        CHECK(Contains(data, EncodeBins(bins1)));
 
-    std::vector<double> bins2;
-    for (Axis::index_t y = 0; y < 5; ++y)
-        for (Axis::index_t x = 0; x < 4; ++x)
-            bins2.push_back(static_cast<double>(h2->GetBinContent(x, y)));
-    CHECK(bins2[2 + 4 * 1] == 4);
-    CHECK(Contains(data, EncodeBins(bins2)));
-
-    std::vector<double> bins3;
-    for (Axis::index_t z = 0; z < 4; ++z)
-        for (Axis::index_t y = 0; y < 4; ++y)
+        std::vector<double> bins2;
+        for (Axis::index_t y = 0; y < 5; ++y)
             for (Axis::index_t x = 0; x < 4; ++x)
-                bins3.push_back(static_cast<double>(h3->GetBinContent(x, y, z)));
-    CHECK(bins3[2 + 4 * (1 + 4 * 2)] == 6);
-    CHECK(Contains(data, EncodeBins(bins3)));
+                bins2.push_back(static_cast<double>(h2->GetBinContent(x, y)));
+        CHECK(bins2[2 + 4 * 1] == 4);
+        CHECK(Contains(data, EncodeBins(bins2)));
+
+        std::vector<double> bins3;
+        for (Axis::index_t z = 0; z < 4; ++z)
+            for (Axis::index_t y = 0; y < 4; ++y)
+                for (Axis::index_t x = 0; x < 4; ++x)
+                    bins3.push_back(static_cast<double>(h3->GetBinContent(x, y, z)));
+        CHECK(bins3[2 + 4 * (1 + 4 * 2)] == 6);
+        CHECK(Contains(data, EncodeBins(bins3)));
+    }
+}
+
+TEST_CASE("RootWriter compression settings")
+{
+    TempFile tmp;
+    Histograms histograms;
+    auto h = histograms.Create2D("m", "m", 500, 0, 500, "x", 500, 0, 500, "y");
+    for (int i = 0; i < 500; ++i)
+        h->Fill(i, i, i);
+    const auto path = tmp.path.string();
+
+    RootWriter::Write(histograms, path.c_str());
+    const auto zlib = ReadFile(tmp.path);
+    CHECK(CompressionOf(zlib) == 101);
+
+    RootWriter::Write(histograms, path.c_str(), "", "RECREATE", 0);
+    CHECK(fs::file_size(tmp.path) > 8 * 502 * 502);
+
+    // zstd, if NoROOTo was built with it
+    bool have_zstd = true;
+    try {
+        RootWriter::Write(histograms, path.c_str(), "", "RECREATE", 505);
+    } catch (const std::invalid_argument &) {
+        have_zstd = false;
+    }
+    if (have_zstd) {
+        std::ifstream in(tmp.path, std::ios::binary);
+        std::vector<std::uint8_t> zstd{std::istreambuf_iterator<char>(in), {}};
+        CHECK(CompressionOf(zstd) == 505);
+        CHECK(Contains(zstd, std::string("ZS")));
+    }
+
+    CHECK_THROWS_AS(RootWriter::Write(histograms, path.c_str(), "", "RECREATE", 404), std::invalid_argument); // LZ4
+    CHECK_THROWS_AS(RootWriter::Write(histograms, path.c_str(), "", "RECREATE", 110), std::invalid_argument); // zlib 10
 }
 
 TEST_CASE("RootWriter options")

@@ -133,11 +133,12 @@ void CheckOptions(const char *filename, const char *options)
 }
 
 template<typename List>
-void WriteAll(List& histograms, const char *filename, const char *title, const char *options)
+void WriteAll(List& histograms, const char *filename, const char *title, const char *options, int compression)
 {
     CheckOptions(filename, options);
     noroot::FileOptions file_options;
     file_options.title = title ? title : "";
+    file_options.compression = noroot::Compression::FromSettings(compression);
     noroot::File outfile(filename, file_options);
 
     for(auto & it : histograms.GetAll1D())
@@ -157,15 +158,15 @@ void WriteAll(List& histograms, const char *filename, const char *title, const c
 // ########################################################################
 
 void RootWriter::Write(Histograms& histograms, const char *filename,
-                       const char *title, const char *options)
+                       const char *title, const char *options, int compression)
 {
-    WriteAll(histograms, filename, title, options);
+    WriteAll(histograms, filename, title, options, compression);
 }
 
 // ########################################################################
 
 void RootWriter::Write(SharedHistograms& histograms, const char *filename,
-                       const char *title, const char *options)
+                       const char *title, const char *options, int compression)
 {
-    WriteAll(histograms, filename, title, options);
+    WriteAll(histograms, filename, title, options, compression);
 }
