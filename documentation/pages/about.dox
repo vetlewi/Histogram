@@ -1,4 +1,8 @@
 /** @page about About
   @section doc Histogram Documentation
   This is the auto-generated documentation for the histogram library used with software at the Oslo Cyclotron Laboratory.
+
+  @section rootfiles ROOT files
+  RootWriter writes histograms to ROOT files without needing ROOT, using the NoROOTo library
+  (https://github.com/vetlewi/NoROOTo). See RootWriter for the compression settings.
 */

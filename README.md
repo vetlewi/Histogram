@@ -4,8 +4,25 @@ This package contains a simple library to provide a simple histogram data type.
 ### Usage:
 If you use CPM the library are easily imported by
 ````cmake
-CPMAddPackage("gh:vetlewi/Histogram@2.3.1")
+CPMAddPackage("gh:vetlewi/Histogram@3.0.0")
 ````
+
+### Writing ROOT files
+`RootWriter` writes all histograms to a `.root` file without needing ROOT,
+using [NoROOTo](https://github.com/vetlewi/NoROOTo). Histograms are stored as
+`TH1D`, `TH2D` and `TH3D`, in directories given by each histogram's path.
+
+````cpp
+RootWriter::Write(histograms, "spectra.root");                        // zlib level 1, as ROOT's TFile
+RootWriter::Write(histograms, "spectra.root", "title", "RECREATE", 505); // zstd: much smaller files
+````
+
+The compression is given as in ROOT (100 × algorithm + level): 0 is none,
+101 zlib (default), 505 zstd (needs zstd when building; ROOT reads it since 6.20).
+Building needs zlib; zstd is used if found.
+
+When developing against a local NoROOTo checkout, configure with
+`-DCPM_NoROOTo_SOURCE=/path/to/NoROOTo`.
 
 ### TODO:
 There is the need to easily make construct an array of histograms.

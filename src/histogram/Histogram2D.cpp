@@ -188,9 +188,6 @@ void Histogram2D::Reset()
 
 #ifdef TEST_HISTOGRAM2D
 
-//#include "RootWriter.h"
-//#include <TFile>
-
 int main(int argc, char* argv[])
 {
     Histogram2D h("ho", "hohoho", 10,0,10,"xho", 10,0,40, "yho");

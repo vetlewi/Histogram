@@ -208,9 +208,6 @@ void Histogram3D::Reset()
 
 #ifdef TEST_HISTOGRAM3D
 
-//#include "RootWriter.h"
-//#include <TFile>
-
 int main(int argc, char* argv[])
 {
     Histogram3D h("ho", "hohoho", 10,0,10,"xho", 10,0,40, "yho", 10, 0, 20, "zho");

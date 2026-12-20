@@ -29,9 +29,17 @@ add_executable(${PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/src/Histogram.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/ThreadSafeHistogram.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/SharedHistograms.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/RootWriter.cpp
 )
 
 target_link_libraries(${PROJECT_NAME} doctest::doctest OCL::Histogram)
+
+# RootWriter's files are zlib-compressed; the test decompresses them to check the bins.
+find_package(ZLIB)
+if(ZLIB_FOUND)
+    target_link_libraries(${PROJECT_NAME} ZLIB::ZLIB)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE HISTOGRAM_TEST_HAVE_ZLIB)
+endif()
 set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17)
 target_compile_definitions(${PROJECT_NAME} PRIVATE VERSION="${Histogram_VERSION}")
 
