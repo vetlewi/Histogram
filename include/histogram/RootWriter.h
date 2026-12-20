@@ -8,6 +8,8 @@
 class Histograms;
 class SharedHistograms;
 
+namespace noroot { class Directory; }
+
 //! Functions to write histograms into ROOT files.
 //!
 /*!
@@ -45,6 +47,18 @@ public:
                        const char *title = "",          /*!< Title of the ROOT file.  */
                        const char *options = "RECREATE", /*!< "RECREATE" overwrites an existing file; "NEW" or "CREATE" refuse to. */
                        int compression = kDefaultCompression /*!< Compression settings, e.g. 0, 101 or 505. */);
+
+    //! Write many histograms into a directory of a NoROOTo file that is already open.
+    /*! Histogram paths are made below the directory. Use this to put histograms
+     *  in a file that also holds other objects, such as trees; the file's own
+     *  settings (compression) apply, and closing it is left to the caller.
+     */
+    static void Write( Histograms& histograms,          /*!< The histogram list.      */
+                       noroot::Directory& directory     /*!< Where to write them.     */);
+
+    //! Write many shared histograms into a directory of a NoROOTo file that is already open.
+    static void Write( SharedHistograms& histograms,    /*!< The histogram list.      */
+                       noroot::Directory& directory     /*!< Where to write them.     */);
 };
 
 #endif  // ROOTWRITER_H

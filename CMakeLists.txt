@@ -12,8 +12,10 @@ find_package(Threads REQUIRED)
 # To build against a local checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
 CPMAddPackage(
         NAME NoROOTo
+        VERSION 0.2.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG v0.2.0
+        # After v0.2.0: accepts axes like [0, 0], as ROOT does.
+        GIT_TAG 755e562081c2607151a9c34320d80026b3fc9e1e
 )
 
 # ---- Add source files ----
@@ -42,6 +44,8 @@ set(sources
 add_library(${PROJECT_NAME} ${headers} ${sources})
 
 set_target_properties(Histogram PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
+# The headers need C++17 too (std::data, class template argument deduction).
+target_compile_features(Histogram PUBLIC cxx_std_17)
 
 target_include_directories(Histogram
     PUBLIC
@@ -51,7 +55,8 @@ target_include_directories(Histogram
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/histogram>
 )
 
-target_link_libraries(Histogram PRIVATE NoROOTo::NoROOTo)
+# PUBLIC: RootWriter::Write can take a noroot::Directory.
+target_link_libraries(Histogram PUBLIC NoROOTo::NoROOTo)
 
 
 # ---- Create an installable target ----
