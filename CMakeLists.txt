@@ -1,14 +1,20 @@
 cmake_minimum_required(VERSION 3.15)
-project(Histogram VERSION 2.3.1 LANGUAGES C CXX)
+project(Histogram VERSION 3.0.0 LANGUAGES C CXX)
 
-list(APPEND CMAKE_PREFIX_PATH $ENV{ROOTSYS})
 include(cmake/CPM.cmake)
 
 # PackageProject.cmake will be used to make our target installable
 CPMAddPackage(NAME PackageProject.cmake SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/cmake/PackageProject.cmake)
 
 find_package(Threads REQUIRED)
-find_package(ROOT COMPONENTS RIO Hist)
+
+# NoROOTio writes the ROOT files; ROOT itself is not needed.
+# To build against a local checkout, configure with -DCPM_NoROOTio_SOURCE=/path/to/NoROOTio
+CPMAddPackage(
+        NAME NoROOTio
+        GITHUB_REPOSITORY vetlewi/NoROOTio
+        GIT_TAG v0.1.0
+)
 
 # ---- Add source files ----
 set(headers
@@ -17,6 +23,7 @@ set(headers
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/Histogram3D.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/Histograms.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/MamaWriter.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/RootWriter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/SharedHistograms.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/ThreadSafeHistograms.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/internal/SharedMemoryBackend.h
@@ -27,14 +34,10 @@ set(sources
     ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/Histogram3D.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/Histograms.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/MamaWriter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/RootWriter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/SharedHistograms.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/internal/SharedMemoryBackendPosix.cpp
 )
-
-if(ROOT_FOUND)
-    list(APPEND headers ${CMAKE_CURRENT_SOURCE_DIR}/include/histogram/RootWriter.h)
-    list(APPEND sources ${CMAKE_CURRENT_SOURCE_DIR}/src/histogram/RootWriter.cpp)
-endif()
 
 add_library(${PROJECT_NAME} ${headers} ${sources})
 
@@ -48,9 +51,7 @@ target_include_directories(Histogram
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/histogram>
 )
 
-if(ROOT_FOUND)
-    target_link_libraries(Histogram PRIVATE ROOT::RIO ROOT::Hist)
-endif()
+target_link_libraries(Histogram PRIVATE NoROOTio::NoROOTio)
 
 
 # ---- Create an installable target ----
@@ -69,4 +70,5 @@ packageProject(
         INCLUDE_DESTINATION include/${PROJECT_NAME}-${PROJECT_VERSION}
         VERSION_HEADER "${VERSION_HEADER_LOCATION}"
         COMPATIBILITY SameMajorVersion
+        DEPENDENCIES "NoROOTio 0.1.0"
 )

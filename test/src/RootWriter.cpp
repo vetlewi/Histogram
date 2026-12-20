@@ -1,0 +1,128 @@
+#include <doctest/doctest.h>
+#include <histogram/Histograms.h>
+#include <histogram/Histogram1D.h>
+#include <histogram/Histogram2D.h>
+#include <histogram/Histogram3D.h>
+#include <histogram/RootWriter.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+namespace fs = std::filesystem;
+
+struct TempFile {
+    fs::path path;
+    TempFile()
+    {
+        std::random_device rd;
+        path = fs::temp_directory_path() / ("histogram-rootwriter-" + std::to_string(rd()) + ".root");
+    }
+    ~TempFile()
+    {
+        std::error_code ec;
+        fs::remove(path, ec);
+    }
+};
+
+std::vector<std::uint8_t> ReadFile(const fs::path &path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+// The bins of a TH*D as they appear in the file: number of cells, then big-endian doubles.
+std::vector<std::uint8_t> EncodeBins(const std::vector<double> &bins)
+{
+    std::vector<std::uint8_t> out;
+    const auto n = static_cast<std::uint32_t>(bins.size());
+    for (int shift = 24; shift >= 0; shift -= 8)
+        out.push_back(static_cast<std::uint8_t>(n >> shift));
+    for (double v : bins) {
+        std::uint64_t bits;
+        std::memcpy(&bits, &v, sizeof(bits));
+        for (int shift = 56; shift >= 0; shift -= 8)
+            out.push_back(static_cast<std::uint8_t>(bits >> shift));
+    }
+    return out;
+}
+
+bool Contains(const std::vector<std::uint8_t> &data, const std::vector<std::uint8_t> &needle)
+{
+    return std::search(data.begin(), data.end(), needle.begin(), needle.end()) != data.end();
+}
+
+bool Contains(const std::vector<std::uint8_t> &data, const std::string &text)
+{
+    return Contains(data, std::vector<std::uint8_t>(text.begin(), text.end()));
+}
+
+} // namespace
+
+TEST_CASE("RootWriter writes histograms without ROOT")
+{
+    TempFile tmp;
+    Histograms histograms;
+
+    auto h1 = histograms.Create1D("energy", "Energy", 4, 0, 4, "E [keV]");
+    h1->Fill(-1, 3);  // underflow
+    h1->Fill(1.5, 2);
+    h1->Fill(9, 1);   // overflow
+
+    auto h2 = histograms.Create2D("matrix", "Matrix", 2, 0, 2, "x", 3, 0, 3, "y", "detectors/ge");
+    h2->Fill(1.5, 0.5, 4);
+    h2->Fill(0.5, 2.5, 5);
+
+    auto h3 = histograms.Create3D("cube", "Cube", 2, 0, 2, "x", 2, 0, 2, "y", 2, 0, 2, "z", "detectors");
+    h3->Fill(1.5, 0.5, 1.5, 6);
+
+    RootWriter::Write(histograms, tmp.path.string().c_str(), "test");
+
+    const auto data = ReadFile(tmp.path);
+    REQUIRE(data.size() > 100);
+    CHECK(std::string(data.begin(), data.begin() + 4) == "root");
+    for (const std::string text : {"TH1D", "TH2D", "TH3D", "energy", "matrix", "cube", "detectors", "ge", "E [keV]"})
+        CHECK_MESSAGE(Contains(data, text), text);
+
+    std::vector<double> bins1;
+    for (Axis::index_t i = 0; i < 6; ++i)
+        bins1.push_back(static_cast<double>(h1->GetBinContent(i)));
+    CHECK(bins1 == std::vector<double>{3, 0, 2, 0, 0, 1});
+    CHECK(Contains(data, EncodeBins(bins1)));
+
+    std::vector<double> bins2;
+    for (Axis::index_t y = 0; y < 5; ++y)
+        for (Axis::index_t x = 0; x < 4; ++x)
+            bins2.push_back(static_cast<double>(h2->GetBinContent(x, y)));
+    CHECK(bins2[2 + 4 * 1] == 4);
+    CHECK(Contains(data, EncodeBins(bins2)));
+
+    std::vector<double> bins3;
+    for (Axis::index_t z = 0; z < 4; ++z)
+        for (Axis::index_t y = 0; y < 4; ++y)
+            for (Axis::index_t x = 0; x < 4; ++x)
+                bins3.push_back(static_cast<double>(h3->GetBinContent(x, y, z)));
+    CHECK(bins3[2 + 4 * (1 + 4 * 2)] == 6);
+    CHECK(Contains(data, EncodeBins(bins3)));
+}
+
+TEST_CASE("RootWriter options")
+{
+    TempFile tmp;
+    Histograms histograms;
+    histograms.Create1D("h", "h", 1, 0, 1, "x");
+
+    CHECK_NOTHROW(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "NEW"));
+    CHECK_THROWS_AS(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "NEW"), std::runtime_error);
+    CHECK_NOTHROW(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "recreate"));
+    CHECK_THROWS_AS(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "UPDATE"), std::invalid_argument);
+}

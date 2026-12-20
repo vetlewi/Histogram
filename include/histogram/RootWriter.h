@@ -5,88 +5,36 @@
 #ifndef ROOTWRITER_H
 #define ROOTWRITER_H
 
-// -*- c++ -*-
-
-#ifndef RootWriter_H_
-#define RootWriter_H_ 1
-
-#include <string>
-#include <memory>
-
-class TH1;
-class TH2;
-class TH3;
-class TFile;
-
-typedef TH1* TH1p;
-typedef TH2* TH2p;
-typedef TH3* TH3p;
-
-class Named;
-class Histogram1D;
-class Histogram2D;
-class Histogram3D;
-
-typedef Histogram1D* Histogram1Dp;
-typedef Histogram2D* Histogram2Dp;
-typedef Histogram3D* Histogram3Dp;
-
 class Histograms;
 class SharedHistograms;
-
-#define ROOT1D_YTITLE 1 // 0=No title on y-axis, 1=Counts/binwidth on y-axis.
 
 //! Functions to write histograms into ROOT files.
 //!
 /*!
  * \class RootWriter
- * \brief Class to write hitograms in ROOT files.
- * \details This class recives a list of histograms and writes them to a root file.
+ * \brief Class to write histograms in ROOT files.
+ * \details Writes every histogram of a list to a ROOT file, in the directory given by
+ * its path. ROOT is not needed: files are written with NoROOTio. Histograms are
+ * stored as TH1D, TH2D and TH3D, uncompressed.
  * \author unknown
  * \copyright GNU Public License v. 3
  */
 class RootWriter {
-
-private:
-
-    //! Modify the root file to be in the correct directory before creating the histogram.
-    static void Navigate( Named *named, /*!< Named object where we will find the directory. */
-                          TFile *file   /*!< ROOT file we are writing to.                   */);
-
 public:
-  //! Write many histograms at once.
-  /*! All of the histograms in the list will be written. The output
-   *  file will be overwritten if it exists.
-   */
-  static void Write( Histograms& histograms,          /*!< The histogram list.      */
-                     const char *filename,            /*!< The output filename.     */
-                     const char *title = "",          /*!< Title of the ROOT file.  */
-                     const char *options = "RECREATE" /*!< ROOT file options.       */);
+    //! Write many histograms at once.
+    /*! All of the histograms in the list will be written.
+     *  \throws std::invalid_argument for an unsupported option, std::runtime_error if the file cannot be written.
+     */
+    static void Write( Histograms& histograms,          /*!< The histogram list.      */
+                       const char *filename,            /*!< The output filename.     */
+                       const char *title = "",          /*!< Title of the ROOT file.  */
+                       const char *options = "RECREATE" /*!< "RECREATE" overwrites an existing file; "NEW" or "CREATE" refuse to. */);
 
+    //! Write many shared histograms at once.
     static void Write( SharedHistograms& histograms,    /*!< The histogram list.      */
                        const char *filename,            /*!< The output filename.     */
                        const char *title = "",          /*!< Title of the ROOT file.  */
-                       const char *options = "RECREATE" /*!< ROOT file options.       */);
-
-    //! Create a ROOT histogram from a Histogram1D.
-    /*! \return the ROOT 1D histogram.
-     */
-    template<typename T>
-    static TH1p CreateTH1(T h /*!< The Histogram1D to be cpoied. */);
-
-    //! Create a ROOT histogram from a Histogram2D.
-    /*! \return the ROOT 2D histogram.
-     */
-    template<typename T>
-    static TH2p CreateTH2(T m /*!< The Histogram2D to be cpoied. */);
-
-    //! Create a ROOT histogram from a Histogram2D.
-    /*! \return the ROOT 2D histogram.
-     */
-    template<typename T>
-    static TH3p CreateTH3(T m /*!< The Histogram2D to be cpoied. */);
+                       const char *options = "RECREATE" /*!< "RECREATE" overwrites an existing file; "NEW" or "CREATE" refuse to. */);
 };
-
-#endif /* RootWriter_H_ */
 
 #endif  // ROOTWRITER_H

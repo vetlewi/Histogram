@@ -1,175 +1,97 @@
 /*!
  * \file RootWriter.cpp
- * \brief Implementation of RootWriter.
+ * \brief Implementation of RootWriter, using NoROOTio.
  * \author unknown
  * \copyright GNU Public License v. 3
  */
 
 #include "RootWriter.h"
 
-#include <TFile.h>
-#include <TH1.h>
-#include <TH2.h>
-#include <TH3.h>
+#include <noroot/NoROOTio.h>
 
 #include "Histogram1D.h"
 #include "Histogram2D.h"
 #include "Histogram3D.h"
-
+#include "Histograms.h"
 #include "SharedHistograms.h"
 
-// ########################################################################
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
 
-void RootWriter::Navigate(Named *named, TFile *file)
+namespace {
+
+constexpr float kTitleSize = 0.03f;
+constexpr float kLabelSize = 0.03f;
+
+noroot::Axis MakeAxis(const Axis &axis)
 {
-    // Ensure we are at the top.
-    file->cd();
-    auto path = named->GetPath();
+    return {static_cast<int>(axis.GetBinCount()), axis.GetLeft(), axis.GetRight(), axis.GetTitle()};
+}
+
+void StyleAxis(noroot::Axis &axis, float title_size, float label_size)
+{
+    axis.style.title_size = title_size;
+    axis.style.label_size = label_size;
+}
+
+noroot::Directory &Navigate(const Named &named, noroot::File &file)
+{
+    const std::string path = named.GetPath();
     if ( path.empty() )
-        return;
-    auto title = path;
-    if ( path.find_last_of( '/') < path.npos ){
-        title = path.substr(path.find_last_of('/')+1);
-    }
-    if ( file->mkdir(path.c_str(), title.c_str(), true) == nullptr ){
-        throw std::runtime_error("Error, could not create directory '"+path+"'.");
-    }
-
-    // Navigate to the folder and return
-    file->cd(path.c_str());
+        return file.Root();
+    // The last level gets the last path component as title, as before.
+    return file.Mkdir(path, path.substr(path.find_last_of('/') + 1));
 }
-
-// ########################################################################
-
-void RootWriter::Write(Histograms& histograms, const char *filename,
-                       const char *title, const char *options)
-{
-  TFile outfile(filename, options, title);
-
-  Histograms::list1d_t list1d = histograms.GetAll1D();
-  for(auto & it : list1d) {
-      Navigate(it, &outfile);
-      CreateTH1(it);
-  }
-
-  Histograms::list2d_t list2d = histograms.GetAll2D();
-  for(auto & it : list2d) {
-      Navigate(it, &outfile);
-      CreateTH2(it);
-  }
-
-    Histograms::list3d_t list3d = histograms.GetAll3D();
-    for(auto & it : list3d) {
-        Navigate(it, &outfile);
-        CreateTH3(it);
-    }
-
-  outfile.Write();
-  outfile.Close();
-}
-
-// ########################################################################
-
-void RootWriter::Write(SharedHistograms& histograms, const char *filename,
-                       const char *title, const char *options)
-{
-    TFile outfile(filename, options, title);
-
-    SharedHistograms::list1d_t list1d = histograms.GetAll1D();
-    for(auto & it : list1d) {
-        Navigate(it.get(), &outfile);
-        CreateTH1(it);
-    }
-
-    SharedHistograms::list2d_t list2d = histograms.GetAll2D();
-    for(auto & it : list2d) {
-        Navigate(it.get(), &outfile);
-        CreateTH2(it);
-    }
-
-    SharedHistograms::list3d_t list3d = histograms.GetAll3D();
-    for(auto & it : list3d) {
-        Navigate(it.get(), &outfile);
-        CreateTH3(it);
-    }
-
-    outfile.Write();
-    outfile.Close();
-}
-
-// ########################################################################
 
 template<typename T>
-TH1p RootWriter::CreateTH1(T h)
+noroot::TH1D CreateTH1(T h)
 {
-  const Axis& xax = h->GetAxisX();
-  const int channels = xax.GetBinCount();
-  TH1* r = new TH1I( h->GetName().c_str(), h->GetTitle().c_str(),
-                     channels, xax.GetLeft(), xax.GetRight() );
+    const Axis& xax = h->GetAxisX();
+    const auto channels = xax.GetBinCount();
+    noroot::TH1D r(h->GetName(), h->GetTitle(), MakeAxis(xax));
+    StyleAxis(r.XAxis(), kTitleSize, kLabelSize);
 
-  TAxis* rxax = r->GetXaxis();
-  rxax->SetTitle(xax.GetTitle().c_str());
-  rxax->SetTitleSize(0.03);
-  rxax->SetLabelSize(0.03);
+    char buf[8];
+    std::snprintf(buf, sizeof(buf), "%.2f", xax.GetBinWidth());
+    r.YAxis().title = "Counts/" + std::string(buf);
+    StyleAxis(r.YAxis(), kTitleSize, kLabelSize);
 
-  TAxis* ryax = r->GetYaxis();
-#if ROOT1D_YTITLE
-  char buf[8];
-    std::snprintf(buf, 8, "%.2f", xax.GetBinWidth());
-    std::string ytitle = "Counts/" + std::string(buf);
-    ryax->SetTitle(ytitle.c_str());
-    ryax->SetTitleSize(0.03);
-#endif // ROOT1D_YTITLE
-  ryax->SetLabelSize(0.03);
-
-  for(int i=0; i<channels+2; ++i)
-    r->SetBinContent(i, h->GetBinContent(i));
-  r->SetEntries( h->GetEntries() );
-
-  return r;
+    for(Axis::index_t i=0; i<channels+2; ++i)
+        r.Contents()[i] = static_cast<double>(h->GetBinContent(i));
+    r.entries = h->GetEntries();
+    return r;
 }
 
-// ########################################################################
-
 template<typename T>
-TH2* RootWriter::CreateTH2(T h)
+noroot::TH2D CreateTH2(T h)
 {
-  const Axis& xax = h->GetAxisX();
-  const Axis& yax = h->GetAxisY();
-  const int xchannels = xax.GetBinCount();
-  const int ychannels = yax.GetBinCount();
-  TH2* mat = new TH2F( h->GetName().c_str(), h->GetTitle().c_str(),
-                       xchannels, xax.GetLeft(), xax.GetRight(),
-                       ychannels, yax.GetLeft(), yax.GetRight() );
-  mat->SetOption( "colz" );
-  mat->SetContour( 64 );
+    const Axis& xax = h->GetAxisX();
+    const Axis& yax = h->GetAxisY();
+    const auto xchannels = xax.GetBinCount();
+    const auto ychannels = yax.GetBinCount();
+    noroot::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax));
+    mat.option = "colz";
+    mat.contour.assign(64, 0.);
 
-  TAxis* rxax = mat->GetXaxis();
-  rxax->SetTitle(xax.GetTitle().c_str());
-  rxax->SetTitleSize(0.03);
-  rxax->SetLabelSize(0.03);
+    StyleAxis(mat.XAxis(), kTitleSize, kLabelSize);
+    StyleAxis(mat.YAxis(), kTitleSize, kLabelSize);
+    mat.YAxis().style.title_offset = 1.3f;
+    mat.ZAxis().style.label_size = 0.025f;
 
-  TAxis* ryax = mat->GetYaxis();
-  ryax->SetTitle(yax.GetTitle().c_str());
-  ryax->SetTitleSize(0.03);
-  ryax->SetLabelSize(0.03);
-  ryax->SetTitleOffset(1.3);
-
-  TAxis* zax = mat->GetZaxis();
-  zax->SetLabelSize(0.025);
-
-  for(int iy=0; iy<ychannels+2; ++iy)
-    for(int ix=0; ix<xchannels+2; ++ix)
-      mat->SetBinContent(ix, iy, h->GetBinContent(ix, iy));
-  mat->SetEntries( h->GetEntries() );
-
-  return mat;
+    auto& contents = mat.Contents();
+    for(Axis::index_t iy=0; iy<ychannels+2; ++iy)
+        for(Axis::index_t ix=0; ix<xchannels+2; ++ix)
+            contents[ix + (xchannels+2)*iy] = static_cast<double>(h->GetBinContent(ix, iy));
+    mat.entries = h->GetEntries();
+    return mat;
 }
 
-// ########################################################################
-
 template<typename T>
-TH3* RootWriter::CreateTH3(T h)
+noroot::TH3D CreateTH3(T h)
 {
     const Axis& xax = h->GetAxisX();
     const Axis& yax = h->GetAxisY();
@@ -177,35 +99,73 @@ TH3* RootWriter::CreateTH3(T h)
     const auto xchannels = xax.GetBinCount();
     const auto ychannels = yax.GetBinCount();
     const auto zchannels = zax.GetBinCount();
-    TH3* cube = new TH3F( h->GetName().c_str(), h->GetTitle().c_str(),
-                          xchannels, xax.GetLeft(), xax.GetRight(),
-                          ychannels, yax.GetLeft(), yax.GetRight(),
-                         zchannels, zax.GetLeft(), zax.GetRight());
-    cube->SetOption( "colz" );
-    cube->SetContour( 64 );
+    noroot::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax), MakeAxis(zax));
+    cube.option = "colz";
+    cube.contour.assign(64, 0.);
 
-    TAxis* rxax = cube->GetXaxis();
-    rxax->SetTitle(xax.GetTitle().c_str());
-    rxax->SetTitleSize(0.03);
-    rxax->SetLabelSize(0.03);
+    StyleAxis(cube.XAxis(), kTitleSize, kLabelSize);
+    StyleAxis(cube.YAxis(), kTitleSize, kLabelSize);
+    cube.YAxis().style.title_offset = 1.3f;
+    cube.ZAxis().style.label_size = 0.025f;
 
-    TAxis* ryax = cube->GetYaxis();
-    ryax->SetTitle(yax.GetTitle().c_str());
-    ryax->SetTitleSize(0.03);
-    ryax->SetLabelSize(0.03);
-    ryax->SetTitleOffset(1.3);
-
-    TAxis* rzax = cube->GetZaxis();
-    rzax->SetTitle(zax.GetTitle().c_str());
-    rzax->SetLabelSize(0.025);
-
+    auto& contents = cube.Contents();
     for(Axis::index_t iz=0; iz<zchannels+2; ++iz)
         for(Axis::index_t iy=0; iy<ychannels+2; ++iy)
             for(Axis::index_t ix=0; ix<xchannels+2; ++ix)
-                cube->SetBinContent(ix, iy, iz, h->GetBinContent(ix, iy, iz));
-    cube->SetEntries( h->GetEntries() );
-
+                contents[ix + (xchannels+2)*(iy + (ychannels+2)*iz)] = static_cast<double>(h->GetBinContent(ix, iy, iz));
+    cube.entries = h->GetEntries();
     return cube;
 }
 
+void CheckOptions(const char *filename, const char *options)
+{
+    std::string opt = options ? options : "";
+    std::transform(opt.begin(), opt.end(), opt.begin(), [](unsigned char c){ return std::toupper(c); });
+    if ( opt.empty() || opt == "RECREATE" )
+        return;
+    if ( opt == "NEW" || opt == "CREATE" ){
+        if ( std::filesystem::exists(filename) )
+            throw std::runtime_error("RootWriter: '" + std::string(filename) + "' already exists.");
+        return;
+    }
+    throw std::invalid_argument("RootWriter: unsupported option '" + std::string(options) +
+                                "', use RECREATE, NEW or CREATE.");
+}
+
+template<typename List>
+void WriteAll(List& histograms, const char *filename, const char *title, const char *options)
+{
+    CheckOptions(filename, options);
+    noroot::FileOptions file_options;
+    file_options.title = title ? title : "";
+    noroot::File outfile(filename, file_options);
+
+    for(auto & it : histograms.GetAll1D())
+        Navigate(*it, outfile).Write(CreateTH1(it));
+
+    for(auto & it : histograms.GetAll2D())
+        Navigate(*it, outfile).Write(CreateTH2(it));
+
+    for(auto & it : histograms.GetAll3D())
+        Navigate(*it, outfile).Write(CreateTH3(it));
+
+    outfile.Close();
+}
+
+} // namespace
+
 // ########################################################################
+
+void RootWriter::Write(Histograms& histograms, const char *filename,
+                       const char *title, const char *options)
+{
+    WriteAll(histograms, filename, title, options);
+}
+
+// ########################################################################
+
+void RootWriter::Write(SharedHistograms& histograms, const char *filename,
+                       const char *title, const char *options)
+{
+    WriteAll(histograms, filename, title, options);
+}
