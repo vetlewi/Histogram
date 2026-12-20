@@ -51,7 +51,8 @@ target_include_directories(Histogram
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/histogram>
 )
 
-target_link_libraries(Histogram PRIVATE NoROOTo::NoROOTo)
+# PUBLIC: RootWriter::Write can take a noroot::Directory.
+target_link_libraries(Histogram PUBLIC NoROOTo::NoROOTo)
 
 
 # ---- Create an installable target ----

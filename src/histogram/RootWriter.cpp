@@ -38,13 +38,13 @@ void StyleAxis(noroot::Axis &axis, float title_size, float label_size)
     axis.style.label_size = label_size;
 }
 
-noroot::Directory &Navigate(const Named &named, noroot::File &file)
+noroot::Directory &Navigate(const Named &named, noroot::Directory &directory)
 {
     const std::string path = named.GetPath();
     if ( path.empty() )
-        return file.Root();
+        return directory;
     // The last level gets the last path component as title, as before.
-    return file.Mkdir(path, path.substr(path.find_last_of('/') + 1));
+    return directory.Mkdir(path, path.substr(path.find_last_of('/') + 1));
 }
 
 template<typename T>
@@ -133,6 +133,19 @@ void CheckOptions(const char *filename, const char *options)
 }
 
 template<typename List>
+void WriteInto(List& histograms, noroot::Directory &directory)
+{
+    for(auto & it : histograms.GetAll1D())
+        Navigate(*it, directory).Write(CreateTH1(it));
+
+    for(auto & it : histograms.GetAll2D())
+        Navigate(*it, directory).Write(CreateTH2(it));
+
+    for(auto & it : histograms.GetAll3D())
+        Navigate(*it, directory).Write(CreateTH3(it));
+}
+
+template<typename List>
 void WriteAll(List& histograms, const char *filename, const char *title, const char *options, int compression)
 {
     CheckOptions(filename, options);
@@ -140,16 +153,7 @@ void WriteAll(List& histograms, const char *filename, const char *title, const c
     file_options.title = title ? title : "";
     file_options.compression = noroot::Compression::FromSettings(compression);
     noroot::File outfile(filename, file_options);
-
-    for(auto & it : histograms.GetAll1D())
-        Navigate(*it, outfile).Write(CreateTH1(it));
-
-    for(auto & it : histograms.GetAll2D())
-        Navigate(*it, outfile).Write(CreateTH2(it));
-
-    for(auto & it : histograms.GetAll3D())
-        Navigate(*it, outfile).Write(CreateTH3(it));
-
+    WriteInto(histograms, outfile.Root());
     outfile.Close();
 }
 
@@ -169,4 +173,18 @@ void RootWriter::Write(SharedHistograms& histograms, const char *filename,
                        const char *title, const char *options, int compression)
 {
     WriteAll(histograms, filename, title, options, compression);
+}
+
+// ########################################################################
+
+void RootWriter::Write(Histograms& histograms, noroot::Directory& directory)
+{
+    WriteInto(histograms, directory);
+}
+
+// ########################################################################
+
+void RootWriter::Write(SharedHistograms& histograms, noroot::Directory& directory)
+{
+    WriteInto(histograms, directory);
 }

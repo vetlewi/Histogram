@@ -5,6 +5,8 @@
 #include <histogram/Histogram3D.h>
 #include <histogram/RootWriter.h>
 
+#include <noroot/NoROOTo.h>
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -193,4 +195,31 @@ TEST_CASE("RootWriter options")
     CHECK_THROWS_AS(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "NEW"), std::runtime_error);
     CHECK_NOTHROW(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "recreate"));
     CHECK_THROWS_AS(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "UPDATE"), std::invalid_argument);
+}
+
+TEST_CASE("RootWriter writes into a directory of an open file")
+{
+    TempFile tmp;
+    Histograms histograms;
+    auto h1 = histograms.Create1D("energy", "Energy", 4, 0, 4, "E [keV]");
+    h1->Fill(1.5, 7);
+    auto h2 = histograms.Create2D("matrix", "Matrix", 2, 0, 2, "x", 3, 0, 3, "y", "detectors/ge");
+    h2->Fill(1.5, 0.5, 4);
+
+    {
+        noroot::FileOptions options;
+        options.compression = noroot::Compression::None();
+        noroot::File file(tmp.path.string(), options);
+        file.Write(noroot::TH1D("other", "Written before", {1, 0., 1.}));
+        RootWriter::Write(histograms, file.Mkdir("hists"));
+        CHECK(file.IsOpen()); // left to the caller to close
+    }
+
+    const auto data = ReadFile(tmp.path);
+    for (const std::string text : {"other", "hists", "energy", "matrix", "detectors", "ge"})
+        CHECK_MESSAGE(Contains(data, text), text);
+    std::vector<double> bins1;
+    for (Axis::index_t i = 0; i < 6; ++i)
+        bins1.push_back(static_cast<double>(h1->GetBinContent(i)));
+    CHECK(Contains(data, EncodeBins(bins1)));
 }

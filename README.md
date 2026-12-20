@@ -17,6 +17,16 @@ RootWriter::Write(histograms, "spectra.root");                        // zlib le
 RootWriter::Write(histograms, "spectra.root", "title", "RECREATE", 505); // zstd: much smaller files
 ````
 
+To put histograms in a file that holds other objects too (trees, metadata),
+write them into a directory of an open NoROOTo file; closing it is up to you:
+
+````cpp
+noroot::File file("output.root");
+// ... write trees or other objects ...
+RootWriter::Write(histograms, file.Root());
+file.Close();
+````
+
 The compression is given as in ROOT (100 × algorithm + level): 0 is none,
 101 zlib (default), 505 zstd (needs zstd when building; ROOT reads it since 6.20).
 Building needs zlib; zstd is used if found.
