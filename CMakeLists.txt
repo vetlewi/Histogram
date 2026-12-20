@@ -12,10 +12,9 @@ find_package(Threads REQUIRED)
 # To build against a local checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
 CPMAddPackage(
         NAME NoROOTo
-        VERSION 0.2.0
+        VERSION 0.3.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        # After v0.2.0: accepts axes like [0, 0], as ROOT does.
-        GIT_TAG 755e562081c2607151a9c34320d80026b3fc9e1e
+        GIT_TAG v0.3.0
 )
 
 # ---- Add source files ----
@@ -75,5 +74,5 @@ packageProject(
         INCLUDE_DESTINATION include/${PROJECT_NAME}-${PROJECT_VERSION}
         VERSION_HEADER "${VERSION_HEADER_LOCATION}"
         COMPATIBILITY SameMajorVersion
-        DEPENDENCIES "NoROOTo 0.2.0"
+        DEPENDENCIES "NoROOTo 0.3.0"
 )
