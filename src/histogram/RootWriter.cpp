@@ -1,8 +1,8 @@
 /*!
  * \file RootWriter.cpp
  * \brief Implementation of RootWriter, using NoROOTio.
- * \author unknown
- * \copyright GNU Public License v. 3
+ * \author Vetle W. Ingeberg
+ * \copyright MIT License, see LICENSE
  */
 
 #include "RootWriter.h"
