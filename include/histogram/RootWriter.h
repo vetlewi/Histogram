@@ -14,8 +14,8 @@ class SharedHistograms;
  * \class RootWriter
  * \brief Class to write histograms in ROOT files.
  * \details Writes every histogram of a list to a ROOT file, in the directory given by
- * its path. ROOT is not needed: files are written with NoROOTio. Histograms are
- * stored as TH1D, TH2D and TH3D, uncompressed.
+ * its path. ROOT is not needed: files are written with NoROOTo. Histograms are
+ * stored as TH1D, TH2D and TH3D, compressed with zlib (level 1) when NoROOTo has zlib.
  * \author Vetle W. Ingeberg
  * \copyright MIT License, see LICENSE
  */

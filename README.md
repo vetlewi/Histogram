@@ -9,11 +9,11 @@ CPMAddPackage("gh:vetlewi/Histogram@1.1.1")
 
 ### Writing ROOT files
 `RootWriter` writes all histograms to a `.root` file without needing ROOT,
-using [NoROOTio](https://github.com/vetlewi/NoROOTio). Histograms are stored as
-`TH1D`, `TH2D` and `TH3D` (uncompressed), in directories given by each histogram's path.
+using [NoROOTo](https://github.com/vetlewi/NoROOTo). Histograms are stored as
+`TH1D`, `TH2D` and `TH3D` (zlib-compressed), in directories given by each histogram's path.
 
-When developing against a local NoROOTio checkout, configure with
-`-DCPM_NoROOTio_SOURCE=/path/to/NoROOTio`.
+When developing against a local NoROOTo checkout, configure with
+`-DCPM_NoROOTo_SOURCE=/path/to/NoROOTo`.
 
 ### TODO:
 There is the need to easily make construct an array of histograms.

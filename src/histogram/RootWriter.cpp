@@ -1,13 +1,13 @@
 /*!
  * \file RootWriter.cpp
- * \brief Implementation of RootWriter, using NoROOTio.
+ * \brief Implementation of RootWriter, using NoROOTo.
  * \author Vetle W. Ingeberg
  * \copyright MIT License, see LICENSE
  */
 
 #include "RootWriter.h"
 
-#include <noroot/NoROOTio.h>
+#include <noroot/NoROOTo.h>
 
 #include "Histogram1D.h"
 #include "Histogram2D.h"

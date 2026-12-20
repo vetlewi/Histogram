@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+#ifdef HISTOGRAM_TEST_HAVE_ZLIB
+#include <zlib.h>
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -34,10 +38,29 @@ struct TempFile {
     }
 };
 
+// The file's bytes, followed by the contents of every zlib block in it.
 std::vector<std::uint8_t> ReadFile(const fs::path &path)
 {
     std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), {}};
+    std::vector<std::uint8_t> data{std::istreambuf_iterator<char>(in), {}};
+#ifdef HISTOGRAM_TEST_HAVE_ZLIB
+    const std::size_t size = data.size();
+    for (std::size_t p = 0; p + 9 < size; ++p) {
+        if (data[p] != 'Z' || data[p + 1] != 'L' || data[p + 2] != 8)
+            continue;
+        const std::size_t c = data[p + 3] | (data[p + 4] << 8) | (data[p + 5] << 16);
+        const std::size_t u = data[p + 6] | (data[p + 7] << 8) | (data[p + 8] << 16);
+        if (p + 9 + c > size)
+            continue;
+        std::vector<std::uint8_t> out(u);
+        uLongf n = static_cast<uLongf>(u);
+        if (uncompress(out.data(), &n, data.data() + p + 9, static_cast<uLong>(c)) == Z_OK && n == u) {
+            data.insert(data.end(), out.begin(), out.end());
+            p += 8 + c;
+        }
+    }
+#endif
+    return data;
 }
 
 // The bins of a TH*D as they appear in the file: number of cells, then big-endian doubles.

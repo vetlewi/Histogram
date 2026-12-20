@@ -8,12 +8,12 @@ CPMAddPackage(NAME PackageProject.cmake SOURCE_DIR ${CMAKE_CURRENT_LIST_DIR}/cma
 
 find_package(Threads REQUIRED)
 
-# NoROOTio writes the ROOT files; ROOT itself is not needed.
-# To build against a local checkout, configure with -DCPM_NoROOTio_SOURCE=/path/to/NoROOTio
+# NoROOTo writes the ROOT files; ROOT itself is not needed.
+# To build against a local checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
 CPMAddPackage(
-        NAME NoROOTio
-        GITHUB_REPOSITORY vetlewi/NoROOTio
-        GIT_TAG v0.1.0
+        NAME NoROOTo
+        GITHUB_REPOSITORY vetlewi/NoROOTo
+        GIT_TAG v0.2.0
 )
 
 # ---- Add source files ----
@@ -51,7 +51,7 @@ target_include_directories(Histogram
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/histogram>
 )
 
-target_link_libraries(Histogram PRIVATE NoROOTio::NoROOTio)
+target_link_libraries(Histogram PRIVATE NoROOTo::NoROOTo)
 
 
 # ---- Create an installable target ----
@@ -70,5 +70,5 @@ packageProject(
         INCLUDE_DESTINATION include/${PROJECT_NAME}-${PROJECT_VERSION}
         VERSION_HEADER "${VERSION_HEADER_LOCATION}"
         COMPATIBILITY SameMajorVersion
-        DEPENDENCIES "NoROOTio 0.1.0"
+        DEPENDENCIES "NoROOTo 0.2.0"
 )
