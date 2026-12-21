@@ -70,7 +70,8 @@ static void spectrum_write_header(std::ostream& fp, const std::string& comment,
     cal[1] = 1.;
     cal[2] = 0.;
   }
-  if(ydim<0 && cal[3] + cal[4] + cal[5] == 0) {
+  // Only a matrix (ydim >= 0) has the three y coefficients; a spectrum passes three values.
+  if(ydim>=0 && cal[3] + cal[4] + cal[5] == 0) {
     cal[3] = 0.;
     cal[4] = 1.;
     cal[5] = 0.;
