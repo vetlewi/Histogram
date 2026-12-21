@@ -274,6 +274,13 @@ Axis::index_t SharedHistogram2D::FlatIndex(Axis::index_t xbin, Axis::index_t ybi
     return xaxis.GetBinCountAll() * ybin + xbin;
 }
 
+const SharedHistogram2D::data_t *SharedHistogram2D::GetRow(Axis::index_t ybin) const
+{
+    if (ybin >= yaxis.GetBinCountAll())
+        throw std::out_of_range("SharedHistogram2D::GetRow: y bin out of range");
+    return data + FlatIndex(0, ybin);
+}
+
 void SharedHistogram2D::Fill(Axis::bin_t x, Axis::bin_t y, data_t weight)
 {
     EnsureWritable(writable);
@@ -325,6 +332,13 @@ SharedHistogram3D::SharedHistogram3D(const std::string &name, const std::string 
 Axis::index_t SharedHistogram3D::FlatIndex(Axis::index_t xbin, Axis::index_t ybin, Axis::index_t zbin) const
 {
     return xaxis.GetBinCountAll() * yaxis.GetBinCountAll() * zbin + xaxis.GetBinCountAll() * ybin + xbin;
+}
+
+const SharedHistogram3D::data_t *SharedHistogram3D::GetRow(Axis::index_t ybin, Axis::index_t zbin) const
+{
+    if (ybin >= yaxis.GetBinCountAll() || zbin >= zaxis.GetBinCountAll())
+        throw std::out_of_range("SharedHistogram3D::GetRow: bin out of range");
+    return data + FlatIndex(0, ybin, zbin);
 }
 
 void SharedHistogram3D::Fill(Axis::bin_t x, Axis::bin_t y, Axis::bin_t z, data_t weight)

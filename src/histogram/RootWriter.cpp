@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -41,6 +42,11 @@ long long SourceBin(const Axis &axis, Axis::index_t i)
     if ( axis.GetBinCount() > 0 )
         return static_cast<long long>(i);
     return ( i == 0 ) ? 0 : ( i == 1 ) ? -1 : 1;
+}
+
+bool HasBins(const Axis &axis)
+{
+    return axis.GetBinCount() > 0;
 }
 
 noroot::Axis MakeAxis(const Axis &axis)
@@ -85,37 +91,38 @@ noroot::TH1D CreateTH1(T h)
     return r;
 }
 
+// The bins of a 2D histogram in ROOT's order, written into `bins` (whose memory is reused).
 template<typename T>
-noroot::TH2D CreateTH2(T h)
+void FillBins2D(T h, std::vector<double> &bins)
 {
     const Axis& xax = h->GetAxisX();
     const Axis& yax = h->GetAxisY();
     const auto xchannels = RootBins(xax);
     const auto ychannels = RootBins(yax);
-    noroot::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax));
-    mat.option = "colz";
-    mat.contour.assign(64, 0.);
-
-    StyleAxis(mat.XAxis(), kTitleSize, kLabelSize);
-    StyleAxis(mat.YAxis(), kTitleSize, kLabelSize);
-    mat.YAxis().style.title_offset = 1.3f;
-    mat.ZAxis().style.label_size = 0.025f;
-
-    auto& contents = mat.Contents();
+    if ( HasBins(xax) && HasBins(yax) ){
+        // Same layout as ROOT (x fastest, with under- and overflow): copy row by row.
+        const auto nx = xax.GetBinCountAll();
+        bins.resize(nx*yax.GetBinCountAll());
+        for(Axis::index_t iy=0; iy<yax.GetBinCountAll(); ++iy){
+            const auto *row = h->GetRow(iy);
+            std::copy(row, row + nx, bins.begin() + nx*iy);
+        }
+        return;
+    }
+    bins.assign((xchannels+2)*(ychannels+2), 0.);
     for(Axis::index_t iy=0; iy<ychannels+2; ++iy){
         const auto sy = SourceBin(yax, iy);
         for(Axis::index_t ix=0; ix<xchannels+2; ++ix){
             const auto sx = SourceBin(xax, ix);
             if ( sx >= 0 && sy >= 0 )
-                contents[ix + (xchannels+2)*iy] = static_cast<double>(h->GetBinContent(sx, sy));
+                bins[ix + (xchannels+2)*iy] = static_cast<double>(h->GetBinContent(sx, sy));
         }
     }
-    mat.entries = h->GetEntries();
-    return mat;
 }
 
+// The bins of a 3D histogram in ROOT's order, written into `bins` (whose memory is reused).
 template<typename T>
-noroot::TH3D CreateTH3(T h)
+void FillBins3D(T h, std::vector<double> &bins)
 {
     const Axis& xax = h->GetAxisX();
     const Axis& yax = h->GetAxisY();
@@ -123,16 +130,20 @@ noroot::TH3D CreateTH3(T h)
     const auto xchannels = RootBins(xax);
     const auto ychannels = RootBins(yax);
     const auto zchannels = RootBins(zax);
-    noroot::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(xax), MakeAxis(yax), MakeAxis(zax));
-    cube.option = "colz";
-    cube.contour.assign(64, 0.);
-
-    StyleAxis(cube.XAxis(), kTitleSize, kLabelSize);
-    StyleAxis(cube.YAxis(), kTitleSize, kLabelSize);
-    cube.YAxis().style.title_offset = 1.3f;
-    cube.ZAxis().style.label_size = 0.025f;
-
-    auto& contents = cube.Contents();
+    if ( HasBins(xax) && HasBins(yax) && HasBins(zax) ){
+        // Same layout as ROOT (x fastest, with under- and overflow): copy row by row.
+        const auto nx = xax.GetBinCountAll();
+        const auto ny = yax.GetBinCountAll();
+        bins.resize(nx*ny*zax.GetBinCountAll());
+        for(Axis::index_t iz=0; iz<zax.GetBinCountAll(); ++iz){
+            for(Axis::index_t iy=0; iy<ny; ++iy){
+                const auto *row = h->GetRow(iy, iz);
+                std::copy(row, row + nx, bins.begin() + nx*(iy + ny*iz));
+            }
+        }
+        return;
+    }
+    bins.assign((xchannels+2)*(ychannels+2)*(zchannels+2), 0.);
     for(Axis::index_t iz=0; iz<zchannels+2; ++iz){
         const auto sz = SourceBin(zax, iz);
         for(Axis::index_t iy=0; iy<ychannels+2; ++iy){
@@ -140,11 +151,43 @@ noroot::TH3D CreateTH3(T h)
             for(Axis::index_t ix=0; ix<xchannels+2; ++ix){
                 const auto sx = SourceBin(xax, ix);
                 if ( sx >= 0 && sy >= 0 && sz >= 0 )
-                    contents[ix + (xchannels+2)*(iy + (ychannels+2)*iz)] =
+                    bins[ix + (xchannels+2)*(iy + (ychannels+2)*iz)] =
                         static_cast<double>(h->GetBinContent(sx, sy, sz));
             }
         }
     }
+}
+
+// The histogram takes over `bins`; WriteInto() takes the memory back after writing.
+template<typename T>
+noroot::TH2D CreateTH2(T h, std::vector<double> &bins)
+{
+    FillBins2D(h, bins);
+    noroot::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()), std::move(bins));
+    mat.option = "colz";
+    mat.contour.assign(64, 0.);
+
+    StyleAxis(mat.XAxis(), kTitleSize, kLabelSize);
+    StyleAxis(mat.YAxis(), kTitleSize, kLabelSize);
+    mat.YAxis().style.title_offset = 1.3f;
+    mat.ZAxis().style.label_size = 0.025f;
+    mat.entries = h->GetEntries();
+    return mat;
+}
+
+template<typename T>
+noroot::TH3D CreateTH3(T h, std::vector<double> &bins)
+{
+    FillBins3D(h, bins);
+    noroot::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()),
+                      MakeAxis(h->GetAxisZ()), std::move(bins));
+    cube.option = "colz";
+    cube.contour.assign(64, 0.);
+
+    StyleAxis(cube.XAxis(), kTitleSize, kLabelSize);
+    StyleAxis(cube.YAxis(), kTitleSize, kLabelSize);
+    cube.YAxis().style.title_offset = 1.3f;
+    cube.ZAxis().style.label_size = 0.025f;
     cube.entries = h->GetEntries();
     return cube;
 }
@@ -170,11 +213,21 @@ void WriteInto(List& histograms, noroot::Directory &directory)
     for(auto & it : histograms.GetAll1D())
         Navigate(*it, directory).Write(CreateTH1(it));
 
-    for(auto & it : histograms.GetAll2D())
-        Navigate(*it, directory).Write(CreateTH2(it));
+    // One buffer for the bins of every matrix and cube: each histogram borrows it, and it is
+    // taken back after writing, so large histograms do not each allocate (and page in) their own.
+    std::vector<double> bins;
 
-    for(auto & it : histograms.GetAll3D())
-        Navigate(*it, directory).Write(CreateTH3(it));
+    for(auto & it : histograms.GetAll2D()){
+        auto mat = CreateTH2(it, bins);
+        Navigate(*it, directory).Write(mat);
+        bins = std::move(mat.Contents());
+    }
+
+    for(auto & it : histograms.GetAll3D()){
+        auto cube = CreateTH3(it, bins);
+        Navigate(*it, directory).Write(cube);
+        bins = std::move(cube.Contents());
+    }
 }
 
 template<typename List>

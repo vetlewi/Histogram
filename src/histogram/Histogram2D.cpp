@@ -26,7 +26,9 @@
 
 #include "Histogram2D.h"
 
+#include <algorithm>
 #include <iostream>
+#include <stdexcept>
 
 #ifdef H2D_USE_BUFFER
 const unsigned int Histogram2D::buffer_max;
@@ -46,6 +48,7 @@ Histogram2D::Histogram2D( const std::string& name, const std::string& title,
     , data( nullptr )
 #else
 , rows( nullptr )
+, storage( nullptr )
 #endif
 {
 #ifdef H2D_USE_BUFFER
@@ -55,9 +58,11 @@ Histogram2D::Histogram2D( const std::string& name, const std::string& title,
 #ifndef USE_ROWS
   data = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()];
 #else
+  // One block for all bins, so the histogram is allocated and freed in one go.
+  storage = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()];
   rows = new data_t*[yaxis.GetBinCountAll()];
-    for(Axis::index_t y=0; y<yaxis.GetBinCountAll(); ++y)
-        rows[y] = new data_t[xaxis.GetBinCountAll()];
+  for(Axis::index_t y=0; y<yaxis.GetBinCountAll(); ++y)
+      rows[y] = storage + xaxis.GetBinCountAll()*y;
 #endif
   Reset();
 }
@@ -67,11 +72,10 @@ Histogram2D::Histogram2D( const std::string& name, const std::string& title,
 Histogram2D::~Histogram2D()
 {
 #ifndef USE_ROWS
-  delete data;
+  delete[] data;
 #else
-  for(Axis::index_t y=0; y < yaxis.GetBinCountAll(); ++y)
-        delete rows[y];
-    delete rows;
+  delete[] rows;
+  delete[] storage;
 #endif
 }
 
@@ -127,6 +131,23 @@ Histogram2D::data_t Histogram2D::GetBinContent(Axis::index_t xbin, Axis::index_t
 
 // ########################################################################
 
+const Histogram2D::data_t *Histogram2D::GetRow(Axis::index_t ybin)
+{
+#ifdef H2D_USE_BUFFER
+    if( !buffer.empty() )
+        FlushBuffer();
+#endif /* H2D_USE_BUFFER */
+    if( ybin >= yaxis.GetBinCountAll() )
+        throw std::out_of_range("Histogram2D::GetRow: y bin out of range");
+#ifndef USE_ROWS
+    return data + xaxis.GetBinCountAll()*ybin;
+#else
+    return rows[ybin];
+#endif // USE_ROWS
+}
+
+// ########################################################################
+
 void Histogram2D::SetBinContent(Axis::index_t xbin, Axis::index_t ybin, data_t c)
 {
 #ifdef H2D_USE_BUFFER
@@ -177,9 +198,12 @@ void Histogram2D::Reset()
 #ifdef H2D_USE_BUFFER
   buffer.clear();
 #endif /* H2D_USE_BUFFER */
-  for(Axis::index_t y=0; y<yaxis.GetBinCountAll(); ++y )
-    for(Axis::index_t x=0; x<xaxis.GetBinCountAll(); ++x )
-      SetBinContent( x, y, 0 );
+#ifndef USE_ROWS
+  data_t *bins = data;
+#else
+  data_t *bins = storage;
+#endif
+  std::fill(bins, bins + xaxis.GetBinCountAll()*yaxis.GetBinCountAll(), 0);
   entries = 0;
 }
 

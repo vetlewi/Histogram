@@ -98,6 +98,12 @@ public:
                      Axis::index_t ybin /*!< The y bin to look at.   */,
                      data_t c           /*!< The bin content.        */);
 
+  //! The bins of one row along x, for reading whole rows at a time.
+  /*! \return GetAxisX().GetBinCountAll() bin contents, under- and overflow included.
+   *          Valid until the histogram is changed or destroyed.
+   */
+  const data_t *GetRow(Axis::index_t ybin /*!< The y bin, below GetAxisY().GetBinCountAll(). */);
+
   //! Get the x axis of the histogram.
   /*! \return The histogram's x axis.
    */
@@ -156,7 +162,10 @@ private:
   //! The bin contents, including the overflow bins.
   data_t *data;
 #else
+  //! Pointers to the rows along x; all rows live in one block, `storage`.
   data_t **rows;
+  //! The bin contents, including the overflow bins, x fastest.
+  data_t *storage;
 #endif
 
 #ifdef H2D_USE_BUFFER

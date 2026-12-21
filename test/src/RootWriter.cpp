@@ -151,6 +151,60 @@ TEST_CASE("RootWriter writes histograms without ROOT")
     }
 }
 
+TEST_CASE("RootWriter copies every bin of histograms with different bin counts per axis")
+{
+    TempFile tmp;
+    Histograms histograms;
+
+    // A different number of bins on each axis, and a different value in every bin,
+    // under- and overflow included, so any mix-up of the axes shows.
+    auto h2 = histograms.Create2D("matrix", "Matrix", 3, 0, 3, "x", 5, 0, 5, "y");
+    for (int y = -1; y <= 5; ++y)
+        for (int x = -1; x <= 3; ++x)
+            h2->Fill(x + 0.5, y + 0.5, 1 + (x + 1) + 10 * (y + 1));
+
+    auto h3 = histograms.Create3D("cube", "Cube", 2, 0, 2, "x", 3, 0, 3, "y", 4, 0, 4, "z");
+    for (int z = -1; z <= 4; ++z)
+        for (int y = -1; y <= 3; ++y)
+            for (int x = -1; x <= 2; ++x)
+                h3->Fill(x + 0.5, y + 0.5, z + 0.5, 1 + (x + 1) + 10 * (y + 1) + 100 * (z + 1));
+
+    RootWriter::Write(histograms, tmp.path.string().c_str(), "test", "RECREATE", 0);
+    const auto data = ReadFile(tmp.path);
+
+    std::vector<double> bins2;
+    for (Axis::index_t y = 0; y < 7; ++y)
+        for (Axis::index_t x = 0; x < 5; ++x)
+            bins2.push_back(static_cast<double>(1 + x + 10 * y));
+    CHECK(Contains(data, EncodeBins(bins2)));
+
+    std::vector<double> bins3;
+    for (Axis::index_t z = 0; z < 6; ++z)
+        for (Axis::index_t y = 0; y < 5; ++y)
+            for (Axis::index_t x = 0; x < 4; ++x)
+                bins3.push_back(static_cast<double>(1 + x + 10 * y + 100 * z));
+    CHECK(Contains(data, EncodeBins(bins3)));
+}
+
+TEST_CASE("GetRow gives the bins of one row along x")
+{
+    Histograms histograms;
+    auto h2 = histograms.Create2D("m", "", 3, 0, 3, "x", 2, 0, 2, "y");
+    h2->Fill(2.5, 1.5, 7);
+    const auto *row2 = h2->GetRow(2);
+    CHECK(row2[3] == 7);
+    CHECK(row2[3] == h2->GetBinContent(3, 2));
+    CHECK_THROWS_AS(h2->GetRow(4), std::out_of_range);
+
+    auto h3 = histograms.Create3D("c", "", 3, 0, 3, "x", 2, 0, 2, "y", 4, 0, 4, "z");
+    h3->Fill(0.5, 1.5, 3.5, 9);
+    const auto *row3 = h3->GetRow(2, 4);
+    CHECK(row3[1] == 9);
+    CHECK(row3[1] == h3->GetBinContent(1, 2, 4));
+    CHECK_THROWS_AS(h3->GetRow(4, 0), std::out_of_range);
+    CHECK_THROWS_AS(h3->GetRow(0, 6), std::out_of_range);
+}
+
 TEST_CASE("RootWriter compression settings")
 {
     TempFile tmp;

@@ -56,7 +56,7 @@ Histogram1D::Histogram1D( const std::string& name, const std::string& title,
 
 Histogram1D::~Histogram1D()
 {
-  delete data;
+  delete[] data;
 }
 
 // ########################################################################
