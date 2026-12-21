@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(Histogram VERSION 3.0.0 LANGUAGES C CXX)
+project(Histogram VERSION 3.1.0 LANGUAGES C CXX)
 
 include(cmake/CPM.cmake)
 
@@ -12,9 +12,9 @@ find_package(Threads REQUIRED)
 # To build against a local checkout, configure with -DCPM_NoROOTo_SOURCE=/path/to/NoROOTo
 CPMAddPackage(
         NAME NoROOTo
-        VERSION 0.3.0
+        VERSION 0.4.0
         GITHUB_REPOSITORY vetlewi/NoROOTo
-        GIT_TAG v0.3.0
+        GIT_TAG v0.4.0
 )
 
 # ---- Add source files ----
@@ -74,5 +74,5 @@ packageProject(
         INCLUDE_DESTINATION include/${PROJECT_NAME}-${PROJECT_VERSION}
         VERSION_HEADER "${VERSION_HEADER_LOCATION}"
         COMPATIBILITY SameMajorVersion
-        DEPENDENCIES "NoROOTo 0.3.0"
+        DEPENDENCIES "NoROOTo 0.4.0"
 )
