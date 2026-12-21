@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <stdexcept>
+
 #include <histogram/SharedHistograms.h>
 
 #include <string>
@@ -57,6 +59,14 @@ TEST_CASE("Creator and consumer can share 1D/2D/3D histograms")
     CHECK(c1->GetBinContent(c1->GetAxisX().FindBin(4.2)) == 3);
     CHECK(c2->GetBinContent(c2->GetAxisX().FindBin(1.1), c2->GetAxisY().FindBin(2.2)) == 5);
     CHECK(c3->GetBinContent(c3->GetAxisX().FindBin(1.1), c3->GetAxisY().FindBin(2.2), c3->GetAxisZ().FindBin(3.3)) == 7);
+
+    // Whole rows along x, as RootWriter reads them.
+    const auto x2 = c2->GetAxisX().FindBin(1.1), y2 = c2->GetAxisY().FindBin(2.2);
+    CHECK(c2->GetRow(y2)[x2] == 5);
+    CHECK_THROWS_AS(c2->GetRow(c2->GetAxisY().GetBinCountAll()), std::out_of_range);
+    const auto x3 = c3->GetAxisX().FindBin(1.1), y3 = c3->GetAxisY().FindBin(2.2), z3 = c3->GetAxisZ().FindBin(3.3);
+    CHECK(c3->GetRow(y3, z3)[x3] == 7);
+    CHECK_THROWS_AS(c3->GetRow(0, c3->GetAxisZ().GetBinCountAll()), std::out_of_range);
 #else
     CHECK_THROWS(SharedHistograms::Create("unsupported", 1024, 2, true));
 #endif

@@ -25,7 +25,9 @@
 
 #include "Histogram3D.h"
 
+#include <algorithm>
 #include <iostream>
+#include <stdexcept>
 
 #ifdef H3D_USE_BUFFER
 const unsigned int Histogram3D::buffer_max;
@@ -47,6 +49,7 @@ Histogram3D::Histogram3D( const std::string& name, const std::string& title,
         , data( nullptr )
 #else
         , rows( nullptr )
+        , storage( nullptr )
 #endif
 {
 #ifdef H3D_USE_BUFFER
@@ -56,11 +59,13 @@ Histogram3D::Histogram3D( const std::string& name, const std::string& title,
 #ifndef USE_ROWS
     data = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()*zaxis.GetBinCountAll()];
 #else
+    // One block for all bins, so the histogram is allocated and freed in one go.
+    storage = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()*zaxis.GetBinCountAll()];
     rows = new data_t**[zaxis.GetBinCountAll()];
     for(Axis::index_t z=0; z<zaxis.GetBinCountAll(); ++z) {
         rows[z] = new data_t *[yaxis.GetBinCountAll()];
         for (Axis::index_t y = 0; y < yaxis.GetBinCountAll(); ++y)
-            rows[z][y] = new data_t[xaxis.GetBinCountAll()];
+            rows[z][y] = storage + xaxis.GetBinCountAll()*(y + yaxis.GetBinCountAll()*z);
     }
 #endif
     Reset();
@@ -71,14 +76,12 @@ Histogram3D::Histogram3D( const std::string& name, const std::string& title,
 Histogram3D::~Histogram3D()
 {
 #ifndef USE_ROWS
-    delete data;
+    delete[] data;
 #else
-    for(Axis::index_t z=0; z<zaxis.GetBinCountAll(); ++z) {
-        for (Axis::index_t y = 0; y < yaxis.GetBinCountAll(); ++y)
-            delete rows[z][y];
-        delete rows[z];
-    }
-    delete rows;
+    for(Axis::index_t z=0; z<zaxis.GetBinCountAll(); ++z)
+        delete[] rows[z];
+    delete[] rows;
+    delete[] storage;
 #endif
 }
 
@@ -141,6 +144,23 @@ Histogram3D::data_t Histogram3D::GetBinContent(Axis::index_t xbin, Axis::index_t
 
 // ########################################################################
 
+const Histogram3D::data_t *Histogram3D::GetRow(Axis::index_t ybin, Axis::index_t zbin)
+{
+#ifdef H3D_USE_BUFFER
+    if( !buffer.empty() )
+        FlushBuffer();
+#endif /* H3D_USE_BUFFER */
+    if( ybin >= yaxis.GetBinCountAll() || zbin >= zaxis.GetBinCountAll() )
+        throw std::out_of_range("Histogram3D::GetRow: bin out of range");
+#ifndef USE_ROWS
+    return data + xaxis.GetBinCountAll()*(yaxis.GetBinCountAll()*zbin + ybin);
+#else
+    return rows[zbin][ybin];
+#endif // USE_ROWS
+}
+
+// ########################################################################
+
 void Histogram3D::SetBinContent(Axis::index_t xbin, Axis::index_t ybin, Axis::index_t zbin, data_t c)
 {
 #ifdef H3D_USE_BUFFER
@@ -196,10 +216,12 @@ void Histogram3D::Reset()
 #ifdef H2D_USE_BUFFER
     buffer.clear();
 #endif /* H2D_USE_BUFFER */
-    for(Axis::index_t z=0; z<zaxis.GetBinCountAll(); ++z )
-        for(Axis::index_t y=0; y<yaxis.GetBinCountAll(); ++y )
-            for(Axis::index_t x=0; x<xaxis.GetBinCountAll(); ++x )
-                SetBinContent( x, y, z, 0 );
+#ifndef USE_ROWS
+    data_t *bins = data;
+#else
+    data_t *bins = storage;
+#endif
+    std::fill(bins, bins + xaxis.GetBinCountAll()*yaxis.GetBinCountAll()*zaxis.GetBinCountAll(), 0);
     entries = 0;
 }
 

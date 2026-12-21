@@ -45,6 +45,8 @@ public:
 
     void Fill(Axis::bin_t x, Axis::bin_t y, data_t weight = 1);
     data_t GetBinContent(Axis::index_t xbin, Axis::index_t ybin) const;
+    //! The GetAxisX().GetBinCountAll() bins of one row along x, under- and overflow included.
+    const data_t *GetRow(Axis::index_t ybin) const;
     [[nodiscard]] const Axis &GetAxisX() const { return xaxis; }
     [[nodiscard]] const Axis &GetAxisY() const { return yaxis; }
     [[nodiscard]] std::uint64_t GetEntries() const;
@@ -72,6 +74,8 @@ public:
 
     void Fill(Axis::bin_t x, Axis::bin_t y, Axis::bin_t z, data_t weight = 1);
     data_t GetBinContent(Axis::index_t xbin, Axis::index_t ybin, Axis::index_t zbin) const;
+    //! The GetAxisX().GetBinCountAll() bins of one row along x, under- and overflow included.
+    const data_t *GetRow(Axis::index_t ybin, Axis::index_t zbin) const;
     [[nodiscard]] const Axis &GetAxisX() const { return xaxis; }
     [[nodiscard]] const Axis &GetAxisY() const { return yaxis; }
     [[nodiscard]] const Axis &GetAxisZ() const { return zaxis; }
