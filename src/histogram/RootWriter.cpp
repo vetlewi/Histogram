@@ -7,7 +7,7 @@
 
 #include "RootWriter.h"
 
-#include <noroot/NoROOTo.h>
+#include <norooto/NoROOTo.h>
 
 #include "Histogram1D.h"
 #include "Histogram2D.h"
@@ -49,18 +49,18 @@ bool HasBins(const Axis &axis)
     return axis.GetBinCount() > 0;
 }
 
-noroot::Axis MakeAxis(const Axis &axis)
+norooto::Axis MakeAxis(const Axis &axis)
 {
     return {static_cast<int>(RootBins(axis)), axis.GetLeft(), axis.GetRight(), axis.GetTitle()};
 }
 
-void StyleAxis(noroot::Axis &axis, float title_size, float label_size)
+void StyleAxis(norooto::Axis &axis, float title_size, float label_size)
 {
     axis.style.title_size = title_size;
     axis.style.label_size = label_size;
 }
 
-noroot::Directory &Navigate(const Named &named, noroot::Directory &directory)
+norooto::Directory &Navigate(const Named &named, norooto::Directory &directory)
 {
     const std::string path = named.GetPath();
     if ( path.empty() )
@@ -70,11 +70,11 @@ noroot::Directory &Navigate(const Named &named, noroot::Directory &directory)
 }
 
 template<typename T>
-noroot::TH1D CreateTH1(T h)
+norooto::TH1D CreateTH1(T h)
 {
     const Axis& xax = h->GetAxisX();
     const auto channels = RootBins(xax);
-    noroot::TH1D r(h->GetName(), h->GetTitle(), MakeAxis(xax));
+    norooto::TH1D r(h->GetName(), h->GetTitle(), MakeAxis(xax));
     StyleAxis(r.XAxis(), kTitleSize, kLabelSize);
 
     char buf[8];
@@ -160,10 +160,10 @@ void FillBins3D(T h, std::vector<double> &bins)
 
 // The histogram takes over `bins`; WriteInto() takes the memory back after writing.
 template<typename T>
-noroot::TH2D CreateTH2(T h, std::vector<double> &bins)
+norooto::TH2D CreateTH2(T h, std::vector<double> &bins)
 {
     FillBins2D(h, bins);
-    noroot::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()), std::move(bins));
+    norooto::TH2D mat(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()), std::move(bins));
     mat.option = "colz";
     mat.contour.assign(64, 0.);
 
@@ -176,10 +176,10 @@ noroot::TH2D CreateTH2(T h, std::vector<double> &bins)
 }
 
 template<typename T>
-noroot::TH3D CreateTH3(T h, std::vector<double> &bins)
+norooto::TH3D CreateTH3(T h, std::vector<double> &bins)
 {
     FillBins3D(h, bins);
-    noroot::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()),
+    norooto::TH3D cube(h->GetName(), h->GetTitle(), MakeAxis(h->GetAxisX()), MakeAxis(h->GetAxisY()),
                       MakeAxis(h->GetAxisZ()), std::move(bins));
     cube.option = "colz";
     cube.contour.assign(64, 0.);
@@ -208,7 +208,7 @@ void CheckOptions(const char *filename, const char *options)
 }
 
 template<typename List>
-void WriteInto(List& histograms, noroot::Directory &directory)
+void WriteInto(List& histograms, norooto::Directory &directory)
 {
     for(auto & it : histograms.GetAll1D())
         Navigate(*it, directory).Write(CreateTH1(it));
@@ -234,10 +234,10 @@ template<typename List>
 void WriteAll(List& histograms, const char *filename, const char *title, const char *options, int compression)
 {
     CheckOptions(filename, options);
-    noroot::FileOptions file_options;
+    norooto::FileOptions file_options;
     file_options.title = title ? title : "";
-    file_options.compression = noroot::Compression::FromSettings(compression);
-    noroot::File outfile(filename, file_options);
+    file_options.compression = norooto::Compression::FromSettings(compression);
+    norooto::File outfile(filename, file_options);
     WriteInto(histograms, outfile.Root());
     outfile.Close();
 }
@@ -262,14 +262,14 @@ void RootWriter::Write(SharedHistograms& histograms, const char *filename,
 
 // ########################################################################
 
-void RootWriter::Write(Histograms& histograms, noroot::Directory& directory)
+void RootWriter::Write(Histograms& histograms, norooto::Directory& directory)
 {
     WriteInto(histograms, directory);
 }
 
 // ########################################################################
 
-void RootWriter::Write(SharedHistograms& histograms, noroot::Directory& directory)
+void RootWriter::Write(SharedHistograms& histograms, norooto::Directory& directory)
 {
     WriteInto(histograms, directory);
 }

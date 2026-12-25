@@ -4,7 +4,7 @@ This package contains a simple library to provide a simple histogram data type.
 ### Usage:
 If you use CPM the library are easily imported by
 ````cmake
-CPMAddPackage("gh:vetlewi/Histogram@3.1.0")
+CPMAddPackage("gh:vetlewi/Histogram@4.0.0")
 ````
 
 ### Writing ROOT files
@@ -21,7 +21,7 @@ To put histograms in a file that holds other objects too (trees, metadata),
 write them into a directory of an open NoROOTo file; closing it is up to you:
 
 ````cpp
-noroot::File file("output.root");
+norooto::File file("output.root");
 // ... write trees or other objects ...
 RootWriter::Write(histograms, file.Root());
 file.Close();
