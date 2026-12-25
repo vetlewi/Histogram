@@ -5,7 +5,7 @@
 #include <histogram/Histogram3D.h>
 #include <histogram/RootWriter.h>
 
-#include <noroot/NoROOTo.h>
+#include <norooto/NoROOTo.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -261,10 +261,10 @@ TEST_CASE("RootWriter writes into a directory of an open file")
     h2->Fill(1.5, 0.5, 4);
 
     {
-        noroot::FileOptions options;
-        options.compression = noroot::Compression::None();
-        noroot::File file(tmp.path.string(), options);
-        file.Write(noroot::TH1D("other", "Written before", {1, 0., 1.}));
+        norooto::FileOptions options;
+        options.compression = norooto::Compression::None();
+        norooto::File file(tmp.path.string(), options);
+        file.Write(norooto::TH1D("other", "Written before", {1, 0., 1.}));
         RootWriter::Write(histograms, file.Mkdir("hists"));
         CHECK(file.IsOpen()); // left to the caller to close
     }
@@ -289,8 +289,8 @@ TEST_CASE("RootWriter writes an axis without bins as one empty bin, as ROOT did"
     auto h1 = histograms.Create1D("empty", "Empty", 0, 0, 0, "x");
     h1->Fill(-1, 4);
 
-    noroot::FileOptions options;
-    options.compression = noroot::Compression::None();
+    norooto::FileOptions options;
+    options.compression = norooto::Compression::None();
     REQUIRE_NOTHROW(RootWriter::Write(histograms, tmp.path.string().c_str(), "", "RECREATE", 0));
 
     const auto data = ReadFile(tmp.path);

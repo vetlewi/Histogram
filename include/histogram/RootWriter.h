@@ -8,7 +8,7 @@
 class Histograms;
 class SharedHistograms;
 
-namespace noroot { class Directory; }
+namespace norooto { class Directory; }
 
 //! Functions to write histograms into ROOT files.
 //!
@@ -54,11 +54,11 @@ public:
      *  settings (compression) apply, and closing it is left to the caller.
      */
     static void Write( Histograms& histograms,          /*!< The histogram list.      */
-                       noroot::Directory& directory     /*!< Where to write them.     */);
+                       norooto::Directory& directory     /*!< Where to write them.     */);
 
     //! Write many shared histograms into a directory of a NoROOTo file that is already open.
     static void Write( SharedHistograms& histograms,    /*!< The histogram list.      */
-                       noroot::Directory& directory     /*!< Where to write them.     */);
+                       norooto::Directory& directory     /*!< Where to write them.     */);
 };
 
 #endif  // ROOTWRITER_H
