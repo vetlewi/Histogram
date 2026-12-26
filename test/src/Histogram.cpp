@@ -31,8 +31,13 @@
 #include <histogram/Histogram3D.h>
 #include <histogram/MamaWriter.h>
 
+#include <fstream>
 #include <iostream>
 #include <sstream>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 TEST_CASE("Histogram version"){
     static_assert(std::string_view(HISTOGRAM_VERSION) == std::string_view(VERSION));
@@ -404,6 +409,37 @@ TEST_CASE( "3D histogram" ){
         }
     }
 }
+
+#ifdef __linux__
+// Memory in use by this process, in bytes. Linux only: macOS compresses pages with only zeros.
+static size_t MemoryInUse()
+{
+    std::ifstream statm("/proc/self/statm");
+    size_t total = 0, resident = 0;
+    statm >> total >> resident;
+    return resident * sysconf(_SC_PAGESIZE);
+}
+
+TEST_CASE("Empty parts of 2D and 3D histograms take no memory"){
+    // 400 MB of bins or more in each
+    const size_t before = MemoryInUse();
+    const size_t limit = before + 50'000'000;
+    Histograms histograms;
+    auto h2 = histograms.Create2D("h2", "h2", 10000, 0, 10000, "x", 10000, 0, 10000, "y");
+    auto h3 = histograms.Create3D("h3", "h3", 1000, 0, 1000, "x", 1000, 0, 1000, "y", 100, 0, 100, "z");
+    CHECK(MemoryInUse() < limit);
+    h2->Fill(5000, 5000);
+    h3->Fill(500, 500, 50);
+    CHECK(h2->GetBinContent(5001, 5001) == 1);
+    CHECK(h3->GetBinContent(501, 501, 51) == 1);
+    CHECK(MemoryInUse() < limit);
+    histograms.ResetAll();
+    CHECK(h2->GetBinContent(5001, 5001) == 0);
+    CHECK(h3->GetBinContent(501, 501, 51) == 0);
+    CHECK(h2->GetBinContent(1, 1) == 0);
+    CHECK(MemoryInUse() < limit);
+}
+#endif
 
 TEST_CASE("Write to MaMa files"){
 
