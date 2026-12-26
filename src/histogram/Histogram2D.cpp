@@ -27,7 +27,9 @@
 #include "Histogram2D.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
+#include <new>
 #include <stdexcept>
 
 #ifdef H2D_USE_BUFFER
@@ -56,15 +58,17 @@ Histogram2D::Histogram2D( const std::string& name, const std::string& title,
 #endif /* H2D_USE_BUFFER */
 
 #ifndef USE_ROWS
-  data = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()];
+  data = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()]();
 #else
-  // One block for all bins, so the histogram is allocated and freed in one go.
-  storage = new data_t[xaxis.GetBinCountAll()*yaxis.GetBinCountAll()];
+  // One block for all bins, so the histogram is allocated and freed in one go. calloc gives zeros,
+  // and the system provides the memory only for the parts that are filled.
+  storage = static_cast<data_t *>(std::calloc(xaxis.GetBinCountAll()*yaxis.GetBinCountAll(), sizeof(data_t)));
+  if ( !storage )
+    throw std::bad_alloc();
   rows = new data_t*[yaxis.GetBinCountAll()];
   for(Axis::index_t y=0; y<yaxis.GetBinCountAll(); ++y)
       rows[y] = storage + xaxis.GetBinCountAll()*y;
 #endif
-  Reset();
 }
 
 // ########################################################################
@@ -75,7 +79,7 @@ Histogram2D::~Histogram2D()
   delete[] data;
 #else
   delete[] rows;
-  delete[] storage;
+  std::free(storage);
 #endif
 }
 
@@ -203,7 +207,8 @@ void Histogram2D::Reset()
 #else
   data_t *bins = storage;
 #endif
-  std::fill(bins, bins + xaxis.GetBinCountAll()*yaxis.GetBinCountAll(), 0);
+  // Write only to bins with something in them, so that the empty parts still take no memory.
+  std::for_each(bins, bins + xaxis.GetBinCountAll()*yaxis.GetBinCountAll(), [](data_t &bin){ if ( bin != 0 ) bin = 0; });
   entries = 0;
 }
 
