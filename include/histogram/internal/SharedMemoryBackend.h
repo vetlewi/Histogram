@@ -22,6 +22,8 @@ struct SharedMemoryHandle {
     ~SharedMemoryHandle();
 };
 
+std::string NormalizeSharedMemoryName(const std::string &name, std::size_t max_length);
+std::string NormalizeSharedMemoryName(const std::string &name);
 SharedMemoryHandle CreateSharedMemory(const std::string &name, std::size_t size, bool unlink_on_destroy);
 SharedMemoryHandle AttachSharedMemory(const std::string &name, bool read_only);
 

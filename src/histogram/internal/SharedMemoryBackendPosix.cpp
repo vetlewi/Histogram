@@ -1,6 +1,86 @@
 #include <histogram/internal/SharedMemoryBackend.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <stdexcept>
+#include <string>
+
+namespace HistogramInternal {
+
+namespace {
+
+#if defined(__APPLE__)
+// macOS XNU enforces PSHMNAMLEN = 31 characters (including the leading '/').
+constexpr std::size_t kMaxSharedMemoryNameLength = 31;
+#else
+// Linux shm_open maps names into /dev/shm where filenames are limited to NAME_MAX (255).
+constexpr std::size_t kMaxSharedMemoryNameLength = 255;
+#endif
+
+constexpr std::size_t kHashHexLength = 16;
+
+std::uint64_t HashSharedMemoryName(const std::string &value)
+{
+    // 64-bit FNV-1a with MurmurHash3 fmix64 finalizer: deterministic and identical
+    // across standard library implementations and separate processes.
+    std::uint64_t hash = UINT64_C(14695981039346656037);
+    for (unsigned char c : value) {
+        hash ^= static_cast<std::uint64_t>(c);
+        hash *= UINT64_C(1099511628211);
+    }
+    hash ^= hash >> 33;
+    hash *= UINT64_C(0xff51afd7ed558ccd);
+    hash ^= hash >> 33;
+    hash *= UINT64_C(0xc4ceb9fe1a85ec53);
+    hash ^= hash >> 33;
+    return hash;
+}
+
+std::string ToHexString(std::uint64_t value)
+{
+    static constexpr char kHexDigits[] = "0123456789abcdef";
+    std::string out(kHashHexLength, '0');
+    for (std::size_t i = 0; i < kHashHexLength; ++i) {
+        out[kHashHexLength - 1 - i] = kHexDigits[static_cast<std::size_t>(value & 0xFU)];
+        value >>= 4;
+    }
+    return out;
+}
+
+} // namespace
+
+std::string NormalizeSharedMemoryName(const std::string &name, std::size_t max_length)
+{
+    if (name.empty() || name == "/") {
+        throw std::runtime_error("Shared memory name cannot be empty");
+    }
+    if (max_length < 2) {
+        throw std::invalid_argument("Shared memory max_length must be at least 2");
+    }
+
+    const std::string canonical = (name[0] == '/') ? name : ("/" + name);
+    if (canonical.size() <= max_length) {
+        return canonical;
+    }
+
+    const std::string hash_hex = ToHexString(HashSharedMemoryName(canonical));
+    if (max_length <= 1 + 1 + kHashHexLength) {
+        return "/" + hash_hex.substr(0, max_length - 1);
+    }
+
+    const std::size_t prefix_len = max_length - 1 - 1 - kHashHexLength;
+    std::string prefix = canonical.substr(1, prefix_len);
+    std::replace(prefix.begin(), prefix.end(), '/', '_');
+    return "/" + prefix + "_" + hash_hex;
+}
+
+std::string NormalizeSharedMemoryName(const std::string &name)
+{
+    return NormalizeSharedMemoryName(name, kMaxSharedMemoryNameLength);
+}
+
+} // namespace HistogramInternal
 
 #if defined(__linux__) || defined(__APPLE__)
 
@@ -17,17 +97,6 @@
 namespace HistogramInternal {
 
 namespace {
-
-std::string EnsureSharedMemoryName(const std::string &name)
-{
-    if (name.empty()) {
-        throw std::runtime_error("Shared memory name cannot be empty");
-    }
-    if (name[0] == '/') {
-        return name;
-    }
-    return "/" + name;
-}
 
 [[noreturn]] void ThrowErrno(const std::string &prefix)
 {
@@ -97,15 +166,15 @@ SharedMemoryHandle CreateSharedMemory(const std::string &name, std::size_t size,
     }
 
     SharedMemoryHandle handle;
-    handle.name = EnsureSharedMemoryName(name);
-    handle.owner = true;
-    handle.unlink_on_destroy = unlink_on_destroy;
+    handle.name = NormalizeSharedMemoryName(name);
     handle.size = size;
 
     handle.fd = shm_open(handle.name.c_str(), O_CREAT | O_EXCL | O_RDWR, 0600);
     if (handle.fd < 0) {
         ThrowErrno("Failed to create shared memory");
     }
+    handle.owner = true;
+    handle.unlink_on_destroy = true;
 
     if (ftruncate(handle.fd, static_cast<off_t>(size)) != 0) {
         ThrowErrno("Failed to resize shared memory");
@@ -117,13 +186,14 @@ SharedMemoryHandle CreateSharedMemory(const std::string &name, std::size_t size,
         ThrowErrno("Failed to map shared memory");
     }
 
+    handle.unlink_on_destroy = unlink_on_destroy;
     return handle;
 }
 
 SharedMemoryHandle AttachSharedMemory(const std::string &name, bool read_only)
 {
     SharedMemoryHandle handle;
-    handle.name = EnsureSharedMemoryName(name);
+    handle.name = NormalizeSharedMemoryName(name);
     handle.owner = false;
     handle.unlink_on_destroy = false;
 
