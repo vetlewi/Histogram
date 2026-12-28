@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include <histogram/SharedHistograms.h>
+#include <histogram/internal/SharedMemoryBackend.h>
 
 #include <string>
 
@@ -263,6 +264,107 @@ TEST_CASE("Stress: heavy fill and global reset")
             CHECK(hists[i]->GetBinContent(b) == 0);
         }
     }
+#else
+    CHECK(true);
+#endif
+}
+
+TEST_CASE("NormalizeSharedMemoryName keeps short names and shortens long names")
+{
+    // Short names are preserved verbatim with a leading '/'.
+    CHECK(HistogramInternal::NormalizeSharedMemoryName("test", 31) == "/test");
+    CHECK(HistogramInternal::NormalizeSharedMemoryName("/test", 31) == "/test");
+
+    // Exact boundary lengths remain unchanged.
+    const std::string exact_macos = "/" + std::string(30, 'a');
+    CHECK(exact_macos.size() == 31);
+    CHECK(HistogramInternal::NormalizeSharedMemoryName(exact_macos, 31) == exact_macos);
+
+    const std::string exact_linux = "/" + std::string(254, 'b');
+    CHECK(exact_linux.size() == 255);
+    CHECK(HistogramInternal::NormalizeSharedMemoryName(exact_linux, 255) == exact_linux);
+
+    // Names exceeding macOS (31) or Linux (255) limits are deterministically shortened.
+    const std::string over_macos = "histogram_experiment_with_a_very_long_human_readable_name";
+    const std::string macos_a = HistogramInternal::NormalizeSharedMemoryName(over_macos, 31);
+    const std::string macos_b = HistogramInternal::NormalizeSharedMemoryName("/" + over_macos, 31);
+    CHECK(macos_a == macos_b);
+    CHECK(macos_a.size() <= 31);
+    CHECK(macos_a[0] == '/');
+    CHECK(macos_a.find('/', 1) == std::string::npos);
+
+    const std::string over_linux = "experiment_" + std::string(300, 'x');
+    const std::string linux_a = HistogramInternal::NormalizeSharedMemoryName(over_linux, 255);
+    const std::string linux_b = HistogramInternal::NormalizeSharedMemoryName("/" + over_linux, 255);
+    CHECK(linux_a == linux_b);
+    CHECK(linux_a.size() <= 255);
+    CHECK(linux_a[0] == '/');
+    CHECK(linux_a.find('/', 1) == std::string::npos);
+
+    // Distinct long names sharing the same prefix do not collide.
+    const std::string suffix_1 = over_linux + "_1";
+    const std::string suffix_2 = over_linux + "_2";
+    CHECK(HistogramInternal::NormalizeSharedMemoryName(suffix_1, 31) !=
+          HistogramInternal::NormalizeSharedMemoryName(suffix_2, 31));
+    CHECK(HistogramInternal::NormalizeSharedMemoryName(suffix_1, 255) !=
+          HistogramInternal::NormalizeSharedMemoryName(suffix_2, 255));
+
+    // Embedded slashes inside a shortened prefix are sanitized for POSIX portability.
+    const std::string nested_long = "/run/2026/detector_array/gamma_gamma_coincidence_matrix";
+    const std::string nested_short = HistogramInternal::NormalizeSharedMemoryName(nested_long, 31);
+    CHECK(nested_short.size() <= 31);
+    CHECK(nested_short[0] == '/');
+    CHECK(nested_short.find('/', 1) == std::string::npos);
+
+    // Very small max_length values still honor the limit.
+    const std::string tiny = HistogramInternal::NormalizeSharedMemoryName(over_macos, 10);
+    CHECK(tiny.size() == 10);
+    CHECK(tiny[0] == '/');
+
+    // Invalid inputs throw.
+    CHECK_THROWS(HistogramInternal::NormalizeSharedMemoryName("", 31));
+    CHECK_THROWS(HistogramInternal::NormalizeSharedMemoryName("/", 31));
+    CHECK_THROWS(HistogramInternal::NormalizeSharedMemoryName("valid", 1));
+}
+
+TEST_CASE("Creator and consumer work with shared memory names exceeding platform limits")
+{
+#if defined(__linux__) || defined(__APPLE__)
+    const std::string long_name_a =
+        "histogram_test_very_long_shared_memory_name_" + std::string(260, 'a') + "_first";
+    const std::string long_name_b =
+        "histogram_test_very_long_shared_memory_name_" + std::string(260, 'a') + "_second";
+
+    const std::string resolved_a = HistogramInternal::NormalizeSharedMemoryName(long_name_a);
+    const std::string resolved_b = HistogramInternal::NormalizeSharedMemoryName(long_name_b);
+    ::shm_unlink(resolved_a.c_str());
+    ::shm_unlink(resolved_b.c_str());
+
+    auto creator_a = SharedHistograms::Create(long_name_a, 2 * 1024 * 1024, 8, true);
+    auto creator_b = SharedHistograms::Create("/" + long_name_b, 2 * 1024 * 1024, 8, true);
+
+    auto ha = creator_a.Create1D("ha", "title_a", 16, 0, 16, "x");
+    auto hb = creator_b.Create1D("hb", "title_b", 16, 0, 16, "x");
+    ha->Fill(3.5, 11);
+    hb->Fill(7.5, 29);
+
+    // Attach works regardless of whether the caller includes a leading '/'.
+    auto consumer_a = SharedHistograms::Attach("/" + long_name_a);
+    auto consumer_b = SharedHistograms::Attach(long_name_b);
+
+    auto ca = consumer_a.Find1D("ha");
+    auto cb = consumer_b.Find1D("hb");
+    REQUIRE(ca.get() != nullptr);
+    REQUIRE(cb.get() != nullptr);
+    CHECK(consumer_a.Find1D("hb").get() == nullptr);
+    CHECK(consumer_b.Find1D("ha").get() == nullptr);
+    CHECK(ca->GetBinContent(ca->GetAxisX().FindBin(3.5)) == 11);
+    CHECK(cb->GetBinContent(cb->GetAxisX().FindBin(7.5)) == 29);
+
+    // Attempting to re-create an active segment must fail without unlinking it.
+    CHECK_THROWS(SharedHistograms::Create(long_name_a, 2 * 1024 * 1024, 8, true));
+    auto consumer_a_again = SharedHistograms::Attach(long_name_a);
+    REQUIRE(consumer_a_again.Find1D("ha").get() != nullptr);
 #else
     CHECK(true);
 #endif
